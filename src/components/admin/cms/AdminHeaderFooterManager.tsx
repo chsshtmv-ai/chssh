@@ -29,13 +29,13 @@ export const AdminHeaderFooterManager: React.FC = () => {
           </label>
           <input
             type="text"
-            value={draftContent.top_announcement_bar_text !== undefined ? draftContent.top_announcement_bar_text : 'Contemporary Horizons in Social Sciences and Humanities (CHSSH)'}
+            value={draftContent.top_announcement_bar_text !== undefined ? draftContent.top_announcement_bar_text : 'CHSSH : CONTEMPORARY HORIZON OF SOCIAL SCIENCE AND HUMANITIES'}
             onChange={(e) => updateDraftContentText('top_announcement_bar_text', e.target.value)}
             className="w-full px-3 py-2 text-xs font-serif font-medium rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-850 text-slate-900 dark:text-slate-100"
-            placeholder="Contemporary Horizons in Social Sciences and Humanities (CHSSH)"
+            placeholder="CHSSH : CONTEMPORARY HORIZON OF SOCIAL SCIENCE AND HUMANITIES"
           />
           <p className="text-[11px] text-stone-500 font-serif">
-            Default: &ldquo;Contemporary Horizons in Social Sciences and Humanities (CHSSH)&rdquo;. Saved in Firestore CMS and published live upon clicking &ldquo;Publish Changes&rdquo;.
+            Official Title: &ldquo;CHSSH : CONTEMPORARY HORIZON OF SOCIAL SCIENCE AND HUMANITIES&rdquo;. Saved in Firestore CMS and published live upon clicking &ldquo;Publish Changes&rdquo;.
           </p>
         </div>
       </div>

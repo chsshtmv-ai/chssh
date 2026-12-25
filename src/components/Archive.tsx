@@ -18,14 +18,28 @@ import {
   CheckCircle2,
   ExternalLink,
   Award,
-  Clock
+  Clock,
+  ArrowLeft,
+  ListOrdered
 } from 'lucide-react';
 import { GoogleDrivePreviewModal } from './GoogleDrivePreviewModal';
 import { DocumentPreviewModal } from './DocumentPreviewModal';
 import { Article, JournalIssue } from '../types';
+import { OFFICIAL_JOURNAL_TITLE } from '../data/defaultContent';
+
+const formatIssueBannerLabel = (issue: JournalIssue): string => {
+  const pubDate = (issue.publicationDate || '').trim();
+  const yearStr = String(issue.year || 2026);
+  let period = yearStr;
+  if (pubDate) {
+    period = pubDate.includes(yearStr) ? pubDate : `${pubDate} ${yearStr}`;
+  }
+  return `CHSSH | Volume ${issue.volumeNumber} | Issue ${issue.issueNumber} | ${period}`;
+};
 
 export const Archive: React.FC = () => {
   const {
+    content,
     articles,
     issues,
     volumes,
@@ -43,6 +57,12 @@ export const Archive: React.FC = () => {
 
   const [previewArticle, setPreviewArticle] = useState<Article | null>(null);
   const [isArticlePreviewOpen, setIsArticlePreviewOpen] = useState(false);
+
+  // Dedicated Issue Detail View state (when user clicks an Issue to view full Table of Contents & Articles)
+  const [selectedIssueDetail, setSelectedIssueDetail] = useState<{
+    issue: JournalIssue;
+    articles: Article[];
+  } | null>(null);
 
   // Expanded issues accordion state (default: all expanded)
   const [expandedIssues, setExpandedIssues] = useState<Record<string, boolean>>({});
@@ -289,6 +309,242 @@ export const Archive: React.FC = () => {
     return count;
   }, [groupedHierarchy]);
 
+  // Dedicated Issue Detail View
+  if (selectedIssueDetail) {
+    const { issue, articles: issueArticles } = selectedIssueDetail;
+    const issueLabel = formatIssueBannerLabel(issue);
+
+    return (
+      <div className="max-w-5xl mx-auto space-y-6">
+        <button
+          type="button"
+          onClick={() => {
+            setSelectedIssueDetail(null);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 text-xs font-bold text-[#1c355e] dark:text-sky-300 hover:bg-stone-50 dark:hover:bg-stone-800 shadow-2xs cursor-pointer transition"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>Back to All Archives</span>
+        </button>
+
+        {/* Issue Header Card */}
+        <div className="bg-[#0f1f38] text-white rounded-2xl p-6 sm:p-8 border border-[#1c355e] shadow-md space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+            <div className="space-y-2">
+              <div className="text-[11px] font-mono uppercase tracking-widest text-sky-300 font-semibold">
+                {content.journal_name || OFFICIAL_JOURNAL_TITLE}
+              </div>
+              <h1 className="font-serif text-xl sm:text-2xl lg:text-3xl font-bold text-white leading-snug">
+                {issueLabel}
+              </h1>
+              {issue.title && (
+                <p className="text-xs sm:text-sm text-slate-300 font-serif italic">{issue.title}</p>
+              )}
+              <div className="flex flex-wrap items-center gap-3 text-xs text-slate-300 font-mono pt-1">
+                <span className="inline-flex items-center gap-1.5">
+                  <Calendar className="w-3.5 h-3.5 text-sky-300" />
+                  <span>Publication Period: {issue.publicationDate || issue.year}</span>
+                </span>
+                <span>•</span>
+                <span>ISSN (Online): {content.issn_online || 'Applied for'}</span>
+                <span>•</span>
+                <span>{issueArticles.length} Published Article(s)</span>
+              </div>
+            </div>
+            {issue.coverImage && (
+              <img
+                src={issue.coverImage}
+                alt={issueLabel}
+                className="w-24 h-32 object-cover rounded-xl border border-white/20 shadow-md shrink-0"
+              />
+            )}
+          </div>
+          {issue.tableOfContentsSummary && (
+            <p className="text-xs sm:text-sm text-slate-200 font-serif leading-relaxed pt-3 border-t border-white/15">
+              {issue.tableOfContentsSummary}
+            </p>
+          )}
+        </div>
+
+        {/* Table of Contents Overview */}
+        <div className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-5 sm:p-6 shadow-xs space-y-3">
+          <h2 className="font-serif text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2 border-b border-stone-200 dark:border-stone-800 pb-2.5">
+            <ListOrdered className="w-4 h-4 text-[#1c355e] dark:text-sky-400" />
+            <span>Table of Contents</span>
+          </h2>
+          {issueArticles.length === 0 ? (
+            <p className="text-xs text-slate-500 font-serif italic py-4 text-center">
+              No published articles are listed in this issue yet.
+            </p>
+          ) : (
+            <ol className="divide-y divide-stone-100 dark:divide-stone-800 text-xs sm:text-sm">
+              {issueArticles.map((art, idx) => (
+                <li key={`toc-${art.id}`} className="py-2.5 flex items-start justify-between gap-3">
+                  <div className="space-y-0.5">
+                    <a
+                      href={`#issue-article-${art.id}`}
+                      className="font-serif font-bold text-slate-900 dark:text-slate-100 hover:text-[#1c355e] dark:hover:text-sky-400"
+                    >
+                      {idx + 1}. {art.title}
+                    </a>
+                    <div className="text-[11px] text-slate-600 dark:text-slate-400">
+                      {art.authors.map((a) => a.name).join(', ')}
+                    </div>
+                  </div>
+                  <span className="font-mono text-xs text-slate-500 shrink-0">
+                    {art.pages ? `pp. ${art.pages}` : `Article ${idx + 1}`}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
+
+        {/* Full Article Metadata Cards */}
+        <div className="space-y-4">
+          {issueArticles.map((article, idx) => (
+            <article
+              id={`issue-article-${article.id}`}
+              key={article.id}
+              className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200 dark:border-stone-800 p-5 sm:p-6 shadow-xs space-y-3"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="px-2.5 py-0.5 rounded-md bg-[#1c355e]/10 dark:bg-sky-900/40 text-[#1c355e] dark:text-sky-300 font-semibold">
+                    {article.track || 'Research Article'}
+                  </span>
+                  <span className="text-stone-500 dark:text-stone-400 font-mono">
+                    Published: {article.publishedDate || issue.publicationDate || issue.year}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 font-mono text-stone-500 dark:text-stone-400">
+                  <span>Pages: {article.pages || `${idx + 1}`}</span>
+                  {article.doi && <ArticleDoiBadge doi={article.doi} size="sm" variant="badge" />}
+                </div>
+              </div>
+
+              <h3
+                onClick={() => setSelectedArticleForView(article)}
+                className="font-serif text-lg sm:text-xl font-bold text-slate-900 dark:text-slate-100 hover:text-[#1c355e] dark:hover:text-sky-400 cursor-pointer leading-snug"
+              >
+                {article.title}
+              </h3>
+
+              <div className="space-y-1 text-xs text-slate-700 dark:text-slate-300">
+                {article.authors.map((a, i) => (
+                  <div key={a.id || i}>
+                    <strong className="text-slate-900 dark:text-slate-100">{a.name}</strong>
+                    {a.affiliation && (
+                      <span className="text-slate-600 dark:text-slate-400"> — {a.affiliation}</span>
+                    )}
+                    {a.country && <span className="text-slate-500">, {a.country}</span>}
+                  </div>
+                ))}
+              </div>
+
+              {article.abstract && (
+                <div className="bg-stone-50 dark:bg-stone-850 p-4 rounded-xl border border-stone-200/80 dark:border-stone-800 space-y-1">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-stone-500">
+                    Abstract
+                  </div>
+                  <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 font-serif leading-relaxed text-justify">
+                    {article.abstract}
+                  </p>
+                </div>
+              )}
+
+              {article.keywords && article.keywords.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                  <span className="font-semibold text-stone-600 dark:text-stone-400">Keywords:</span>
+                  {article.keywords.map((kw, i) => (
+                    <span
+                      key={i}
+                      className="text-[11px] bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 px-2 py-0.5 rounded"
+                    >
+                      {kw}
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-stone-100 dark:border-stone-800">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPreviewArticle(article);
+                    setIsArticlePreviewOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 dark:bg-stone-800 dark:hover:bg-stone-750 text-slate-800 dark:text-slate-200 rounded-lg text-xs font-semibold cursor-pointer border border-stone-200 dark:border-stone-700"
+                >
+                  <Eye className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                  <span>Preview PDF</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedArticleForView(article)}
+                  className="px-3 py-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 rounded-lg text-xs font-semibold cursor-pointer border border-stone-200 dark:border-stone-700"
+                >
+                  Cite &amp; Details
+                </button>
+                <button
+                  type="button"
+                  onClick={() => downloadPublishedPaper(article)}
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-xs font-bold shadow-2xs cursor-pointer transition"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Download Article PDF</span>
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+
+        {/* Preview Modals inside Issue Detail View */}
+        {isArticlePreviewOpen && previewArticle && (previewArticle.driveUrl || previewArticle.driveFileId) ? (
+          <GoogleDrivePreviewModal
+            isOpen={isArticlePreviewOpen}
+            onClose={() => {
+              setIsArticlePreviewOpen(false);
+              setPreviewArticle(null);
+            }}
+            title={previewArticle.title}
+            authors={previewArticle.authors.map((a) => a.name).join(', ')}
+            driveUrl={previewArticle.driveUrl}
+            driveFileId={previewArticle.driveFileId}
+            resourceType={previewArticle.driveResourceType as any}
+            volumeInfo={`Vol. ${previewArticle.volume || issue.volumeNumber}, Issue ${previewArticle.issue || issue.issueNumber} (${previewArticle.year || issue.year})`}
+            doi={previewArticle.doi}
+            fileName={previewArticle.publishedFileName || `${previewArticle.trackingId}.pdf`}
+            onDownload={() => downloadPublishedPaper(previewArticle)}
+          />
+        ) : isArticlePreviewOpen && previewArticle ? (
+          <DocumentPreviewModal
+            isOpen={isArticlePreviewOpen}
+            onClose={() => {
+              setIsArticlePreviewOpen(false);
+              setPreviewArticle(null);
+            }}
+            asset={{
+              id: previewArticle.id,
+              title: previewArticle.title,
+              description: `Vol. ${previewArticle.volume || issue.volumeNumber}, Issue ${previewArticle.issue || issue.issueNumber} (${previewArticle.year || issue.year})`,
+              category: 'document',
+              fileName: previewArticle.publishedFileName || previewArticle.fileName || `${previewArticle.trackingId}.pdf`,
+              fileSize: previewArticle.publishedFileSize || previewArticle.fileSize || 'PDF Document',
+              fileType: previewArticle.publishedMimeType || previewArticle.mimeType || 'application/pdf',
+              storagePath: previewArticle.publishedStoragePath || previewArticle.storagePath,
+              downloadURL: previewArticle.publishedDownloadURL || previewArticle.downloadURL || previewArticle.publishedFileUrl || previewArticle.fileUrl,
+              fileDataUrl: previewArticle.publishedFileDataUrl || previewArticle.publishedDownloadURL || previewArticle.downloadURL || previewArticle.publishedFileUrl || previewArticle.fileUrl,
+              uploadedAt: previewArticle.publishedUploadedAt || previewArticle.publishedDate || previewArticle.submissionDate
+            }}
+            onDownload={() => downloadPublishedPaper(previewArticle)}
+          />
+        ) : null}
+      </div>
+    );
+  }
+
   return (
     <div className="max-w-6xl mx-auto space-y-6">
       {/* Masthead Banner */}
@@ -302,17 +558,17 @@ export const Archive: React.FC = () => {
           <div className="text-xs font-semibold text-[#1c355e] dark:text-sky-400 uppercase tracking-widest flex items-center gap-1.5">
             <BookOpen className="w-3.5 h-3.5" />
             <span>
-              <EditableText id="archive_badge" placeholder="Scholarly Repository" />
+              <EditableText id="archive_badge" placeholder="Journal Archives" />
             </span>
           </div>
           <h2 className="font-serif text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-100 mt-1">
-            <EditableText id="archive_title" placeholder="Journal Archive &amp; Full-Text Search" />
+            <EditableText id="archive_title" placeholder="Journal Archives &amp; Published Issues" />
           </h2>
           <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 font-serif max-w-3xl mt-1 leading-relaxed">
             <EditableText
               id="archive_description"
               multiline
-              placeholder="Browse and query all peer-reviewed research papers published in Contemporary Horizons in Social Sciences and Humanities. All papers are archived permanently and organized systematically by publication year, volume, and issue."
+              placeholder={`Browse all published volumes, issues, and peer-reviewed research articles of ${OFFICIAL_JOURNAL_TITLE}. Select any issue to view its complete Table of Contents and download individual article PDFs.`}
             />
           </p>
         </div>
@@ -471,7 +727,7 @@ export const Archive: React.FC = () => {
                                 <div>
                                   <div className="flex flex-wrap items-center gap-2">
                                     <h4 className="font-serif font-bold text-base text-slate-900 dark:text-slate-100">
-                                      Volume {issue.volumeNumber}, Issue {issue.issueNumber} ({issue.year})
+                                      {formatIssueBannerLabel(issue)}
                                     </h4>
                                     {issue.isCurrent && (
                                       <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-600 text-white uppercase tracking-wider">
@@ -483,7 +739,7 @@ export const Archive: React.FC = () => {
                                   <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 font-serif mt-0.5">
                                     <span className="flex items-center gap-1">
                                       <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                                      <span>Published: {issue.publicationDate}</span>
+                                      <span>Published: {issue.publicationDate || issue.year}</span>
                                     </span>
                                     <span>•</span>
                                     <span>{issueArticles.length} Research Paper(s)</span>
@@ -491,21 +747,32 @@ export const Archive: React.FC = () => {
 
                                   {issue.tableOfContentsSummary && (
                                     <p className="text-xs text-slate-600 dark:text-slate-300 font-serif italic mt-1 line-clamp-1">
-                                      "{issue.tableOfContentsSummary}"
+                                      &ldquo;{issue.tableOfContentsSummary}&rdquo;
                                     </p>
                                   )}
                                 </div>
                               </div>
 
-                              <div className="flex items-center gap-2 self-end sm:self-center">
-                                <span className="text-xs font-semibold text-amber-800 dark:text-amber-400">
-                                  {expanded ? 'Collapse Issue' : 'Browse Articles'}
+                              <div className="flex items-center gap-2.5 self-end sm:self-center">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setSelectedIssueDetail({ issue, articles: issueArticles });
+                                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                                  }}
+                                  className="px-3 py-1.5 rounded-lg bg-[#1c355e] hover:bg-[#102344] text-white text-xs font-bold shadow-2xs transition cursor-pointer"
+                                >
+                                  Open Full Issue View
+                                </button>
+                                <span className="text-xs font-semibold text-amber-800 dark:text-amber-400 flex items-center gap-1">
+                                  <span>{expanded ? 'Collapse' : 'Expand'}</span>
+                                  {expanded ? (
+                                    <ChevronUp className="w-4 h-4 text-amber-800 dark:text-amber-400" />
+                                  ) : (
+                                    <ChevronDown className="w-4 h-4 text-amber-800 dark:text-amber-400" />
+                                  )}
                                 </span>
-                                {expanded ? (
-                                  <ChevronUp className="w-4 h-4 text-amber-800 dark:text-amber-400" />
-                                ) : (
-                                  <ChevronDown className="w-4 h-4 text-amber-800 dark:text-amber-400" />
-                                )}
                               </div>
                             </div>
 

@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { useJournal } from '../../../context/JournalContext';
-import { EditorialMember, AdvisoryBoardMember, Reviewer } from '../../../types';
-import { Users, Globe, UserCheck, Plus, Trash2, Edit2, Check, X, ShieldAlert } from 'lucide-react';
+import { Users, UserCheck, Plus, Trash2, Check, X } from 'lucide-react';
 
 export const AdminEditorialInfoManager: React.FC = () => {
   const {
@@ -9,29 +8,22 @@ export const AdminEditorialInfoManager: React.FC = () => {
     updateDraftContentText,
     editorialBoard,
     addEditorialMember,
-    updateEditorialMember,
     deleteEditorialMember,
-    advisoryBoard,
-    addAdvisoryMember,
-    updateAdvisoryMember,
-    deleteAdvisoryMember,
     reviewers,
     addReviewer,
-    updateReviewer,
     deleteReviewer,
     acceptReviewer
   } = useJournal();
 
-  const [activeRoster, setActiveRoster] = useState<'editorial' | 'advisory' | 'reviewers'>('editorial');
-
-  // Form states for adding members
+  const [activeRoster, setActiveRoster] = useState<'editorial' | 'reviewers'>('editorial');
   const [showAddModal, setShowAddModal] = useState(false);
   const [newMemberName, setNewMemberName] = useState('');
-  const [newMemberRole, setNewMemberRole] = useState('Associate Editor');
+  const [newMemberRole, setNewMemberRole] = useState('Editorial Board Member');
   const [newMemberAffiliation, setNewMemberAffiliation] = useState('');
   const [newMemberCountry, setNewMemberCountry] = useState('India');
   const [newMemberExpertise, setNewMemberExpertise] = useState('');
   const [newMemberEmail, setNewMemberEmail] = useState('');
+  const [newMemberProfileUrl, setNewMemberProfileUrl] = useState('');
 
   const handleAddNew = (e: React.FormEvent) => {
     e.preventDefault();
@@ -40,21 +32,14 @@ export const AdminEditorialInfoManager: React.FC = () => {
     if (activeRoster === 'editorial') {
       addEditorialMember({
         name: newMemberName.trim(),
-        role: newMemberRole.trim() || 'Associate Editor',
+        role: /advisory/i.test(newMemberRole) ? 'Editorial Board Member' : newMemberRole.trim() || 'Editorial Board Member',
         affiliation: newMemberAffiliation.trim() || 'Academic Institution',
         country: newMemberCountry.trim() || 'India',
-        expertise: newMemberExpertise.trim() || 'Social Sciences',
-        email: newMemberEmail.trim() || undefined
-      });
-    } else if (activeRoster === 'advisory') {
-      addAdvisoryMember({
-        name: newMemberName.trim(),
-        role: newMemberRole.trim() || 'International Advisory Member',
-        affiliation: newMemberAffiliation.trim() || 'University',
-        country: newMemberCountry.trim() || 'United Kingdom',
-        expertise: newMemberExpertise.trim() || 'Interdisciplinary Studies',
+        expertise: newMemberExpertise.trim() || 'Social Sciences & Humanities',
         email: newMemberEmail.trim() || undefined,
-        category: 'international'
+        profileUrl: newMemberProfileUrl.trim() || undefined,
+        isActive: true,
+        isPublished: true
       });
     } else {
       addReviewer({
@@ -68,11 +53,11 @@ export const AdminEditorialInfoManager: React.FC = () => {
       });
     }
 
-    // Reset
     setNewMemberName('');
     setNewMemberAffiliation('');
     setNewMemberExpertise('');
     setNewMemberEmail('');
+    setNewMemberProfileUrl('');
     setShowAddModal(false);
   };
 
@@ -82,7 +67,7 @@ export const AdminEditorialInfoManager: React.FC = () => {
       <div className="bg-white dark:bg-stone-900 rounded-xl p-5 border border-stone-200 dark:border-stone-800 shadow-xs space-y-4">
         <div className="flex items-center gap-2 text-stone-900 dark:text-stone-100 font-serif font-bold text-base">
           <Users className="w-5 h-5 text-sky-600 dark:text-sky-400" />
-          <h3>Editorial Masthead &amp; Board Narrative</h3>
+          <h3>Editorial Board Narrative &amp; Heading</h3>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -100,7 +85,7 @@ export const AdminEditorialInfoManager: React.FC = () => {
 
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-stone-700 dark:text-stone-300">
-              Page Heading
+              Page Heading (Must be Editorial Board)
             </label>
             <input
               type="text"
@@ -112,38 +97,62 @@ export const AdminEditorialInfoManager: React.FC = () => {
 
           <div className="space-y-1.5 md:col-span-2">
             <label className="text-xs font-semibold text-stone-700 dark:text-stone-300">
-              Subtitle
+              Editorial Board Description
+            </label>
+            <textarea
+              rows={2}
+              value={draftContent.editorial_description || ''}
+              onChange={(e) => updateDraftContentText('editorial_description', e.target.value)}
+              className="w-full px-3 py-2 text-xs rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-850"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-stone-700 dark:text-stone-300">
+              Editor-in-Chief Name
             </label>
             <input
               type="text"
-              value={draftContent.editorial_subtitle || ''}
-              onChange={(e) => updateDraftContentText('editorial_subtitle', e.target.value)}
+              value={draftContent.editor_in_chief_name || ''}
+              onChange={(e) => updateDraftContentText('editor_in_chief_name', e.target.value)}
+              className="w-full px-3 py-2 text-xs rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-850"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-stone-700 dark:text-stone-300">
+              Editor-in-Chief Affiliation &amp; Designation
+            </label>
+            <input
+              type="text"
+              value={draftContent.editor_in_chief_title || ''}
+              onChange={(e) => updateDraftContentText('editor_in_chief_title', e.target.value)}
               className="w-full px-3 py-2 text-xs rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-850"
             />
           </div>
 
           <div className="space-y-1.5 md:col-span-2">
             <label className="text-xs font-semibold text-stone-700 dark:text-stone-300">
-              Board Description
+              Editor-in-Chief Statement
             </label>
             <textarea
-              rows={2}
-              value={draftContent.editorial_intro || ''}
-              onChange={(e) => updateDraftContentText('editorial_intro', e.target.value)}
+              rows={3}
+              value={draftContent.editor_in_chief_statement || ''}
+              onChange={(e) => updateDraftContentText('editor_in_chief_statement', e.target.value)}
               className="w-full px-3 py-2 text-xs rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-850"
             />
           </div>
         </div>
       </div>
 
-      {/* 2. Board Rosters Manager */}
+      {/* 2. Board Rosters Quick Overview */}
       <div className="bg-white dark:bg-stone-900 rounded-xl p-5 border border-stone-200 dark:border-stone-800 shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-stone-200 dark:border-stone-800 pb-3">
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setActiveRoster('editorial')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
                 activeRoster === 'editorial'
                   ? 'bg-sky-700 text-white shadow-xs'
                   : 'bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 hover:bg-stone-200'
@@ -155,28 +164,15 @@ export const AdminEditorialInfoManager: React.FC = () => {
 
             <button
               type="button"
-              onClick={() => setActiveRoster('advisory')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
-                activeRoster === 'advisory'
-                  ? 'bg-sky-700 text-white shadow-xs'
-                  : 'bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 hover:bg-stone-200'
-              }`}
-            >
-              <Globe className="w-3.5 h-3.5" />
-              <span>Advisory Board ({advisoryBoard.length})</span>
-            </button>
-
-            <button
-              type="button"
               onClick={() => setActiveRoster('reviewers')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
                 activeRoster === 'reviewers'
                   ? 'bg-sky-700 text-white shadow-xs'
                   : 'bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 hover:bg-stone-200'
               }`}
             >
               <UserCheck className="w-3.5 h-3.5" />
-              <span>Reviewers ({reviewers.length})</span>
+              <span>Peer Reviewers ({reviewers.length})</span>
             </button>
           </div>
 
@@ -186,67 +182,42 @@ export const AdminEditorialInfoManager: React.FC = () => {
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>Add Member</span>
+            <span>Add {activeRoster === 'editorial' ? 'Board Member' : 'Reviewer'}</span>
           </button>
         </div>
 
-        {/* Member List */}
-        <div className="space-y-2 max-h-[500px] overflow-y-auto pr-1">
-          {activeRoster === 'editorial' && (
+        <div className="space-y-2 max-h-[420px] overflow-y-auto pr-1">
+          {activeRoster === 'editorial' &&
             editorialBoard.map((member) => (
               <div
                 key={member.id}
                 className="p-3 rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50/60 dark:bg-stone-850/60 flex items-center justify-between gap-3 text-xs"
               >
                 <div>
-                  <h4 className="font-bold text-stone-900 dark:text-stone-100">
-                    {member.name}
-                  </h4>
+                  <h4 className="font-bold text-stone-900 dark:text-stone-100">{member.name}</h4>
                   <p className="text-stone-600 dark:text-stone-400">
-                    <span className="font-semibold text-sky-700 dark:text-sky-300">{member.role}</span> • {member.affiliation}, {member.country}
+                    <span className="font-semibold text-sky-700 dark:text-sky-300">{member.role}</span> •{' '}
+                    {member.affiliation}
+                    {member.country ? `, ${member.country}` : ''}
                   </p>
-                  <p className="text-[11px] text-stone-500 font-serif">Expertise: {member.expertise}</p>
+                  {member.profileUrl && (
+                    <p className="text-[11px] text-emerald-700 dark:text-emerald-400 font-mono truncate">
+                      {member.profileUrl}
+                    </p>
+                  )}
                 </div>
                 <button
                   type="button"
                   onClick={() => deleteEditorialMember(member.id)}
-                  className="p-1.5 text-stone-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 rounded transition"
+                  className="p-1.5 text-stone-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 rounded transition cursor-pointer"
                   title="Remove Member"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
               </div>
-            ))
-          )}
+            ))}
 
-          {activeRoster === 'advisory' && (
-            advisoryBoard.map((member) => (
-              <div
-                key={member.id}
-                className="p-3 rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50/60 dark:bg-stone-850/60 flex items-center justify-between gap-3 text-xs"
-              >
-                <div>
-                  <h4 className="font-bold text-stone-900 dark:text-stone-100">
-                    {member.name}
-                  </h4>
-                  <p className="text-stone-600 dark:text-stone-400">
-                    <span className="font-semibold text-amber-700 dark:text-amber-300">{member.role}</span> • {member.affiliation}, {member.country}
-                  </p>
-                  <p className="text-[11px] text-stone-500 font-serif">Expertise: {member.expertise}</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => deleteAdvisoryMember(member.id)}
-                  className="p-1.5 text-stone-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 rounded transition"
-                  title="Remove Member"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-            ))
-          )}
-
-          {activeRoster === 'reviewers' && (
+          {activeRoster === 'reviewers' &&
             reviewers.map((rev) => (
               <div
                 key={rev.id}
@@ -255,9 +226,13 @@ export const AdminEditorialInfoManager: React.FC = () => {
                 <div>
                   <div className="flex items-center gap-2">
                     <h4 className="font-bold text-stone-900 dark:text-stone-100">{rev.name}</h4>
-                    <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                      rev.status === 'accepted' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-amber-100 text-amber-800'
-                    }`}>
+                    <span
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                        rev.status === 'accepted'
+                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                          : 'bg-amber-100 text-amber-800'
+                      }`}
+                    >
                       {rev.status || 'Active'}
                     </span>
                   </div>
@@ -270,7 +245,7 @@ export const AdminEditorialInfoManager: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => acceptReviewer(rev.id)}
-                      className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded transition"
+                      className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded transition cursor-pointer"
                       title="Approve Reviewer"
                     >
                       <Check className="w-4 h-4" />
@@ -279,15 +254,14 @@ export const AdminEditorialInfoManager: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => deleteReviewer(rev.id)}
-                    className="p-1.5 text-stone-400 hover:text-red-600 hover:bg-red-50 rounded transition"
+                    className="p-1.5 text-stone-400 hover:text-red-600 hover:bg-red-50 rounded transition cursor-pointer"
                     title="Remove Reviewer"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
               </div>
-            ))
-          )}
+            ))}
         </div>
       </div>
 
@@ -300,12 +274,12 @@ export const AdminEditorialInfoManager: React.FC = () => {
           >
             <div className="flex items-center justify-between border-b pb-3 border-stone-100 dark:border-stone-800">
               <h3 className="font-serif font-bold text-base text-stone-900 dark:text-stone-100">
-                Add New {activeRoster === 'editorial' ? 'Editorial Board Member' : activeRoster === 'advisory' ? 'Advisory Board Member' : 'Peer Reviewer'}
+                Add New {activeRoster === 'editorial' ? 'Editorial Board Member' : 'Peer Reviewer'}
               </h3>
               <button
                 type="button"
                 onClick={() => setShowAddModal(false)}
-                className="text-stone-400 hover:text-stone-600"
+                className="text-stone-400 hover:text-stone-600 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -325,11 +299,11 @@ export const AdminEditorialInfoManager: React.FC = () => {
               </div>
 
               <div>
-                <label className="block font-semibold mb-1">Role / Designation:</label>
+                <label className="block font-semibold mb-1">Editorial Position / Role:</label>
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Associate Editor / Senior Reviewer"
+                  placeholder="e.g. Associate Editor"
                   value={newMemberRole}
                   onChange={(e) => setNewMemberRole(e.target.value)}
                   className="w-full px-3 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-850"
@@ -337,7 +311,7 @@ export const AdminEditorialInfoManager: React.FC = () => {
               </div>
 
               <div>
-                <label className="block font-semibold mb-1">Affiliation / Institution:</label>
+                <label className="block font-semibold mb-1">University / Institution:</label>
                 <input
                   type="text"
                   required
@@ -360,16 +334,29 @@ export const AdminEditorialInfoManager: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold mb-1">Email (Optional):</label>
+                  <label className="block font-semibold mb-1">Official Email:</label>
                   <input
                     type="email"
-                    placeholder="email@univ.edu"
+                    placeholder="faculty@univ.edu"
                     value={newMemberEmail}
                     onChange={(e) => setNewMemberEmail(e.target.value)}
                     className="w-full px-3 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-850"
                   />
                 </div>
               </div>
+
+              {activeRoster === 'editorial' && (
+                <div>
+                  <label className="block font-semibold mb-1">Official Institutional Profile URL:</label>
+                  <input
+                    type="url"
+                    placeholder="https://university.edu/faculty/profile"
+                    value={newMemberProfileUrl}
+                    onChange={(e) => setNewMemberProfileUrl(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-850"
+                  />
+                </div>
+              )}
 
               <div>
                 <label className="block font-semibold mb-1">Areas of Expertise:</label>
@@ -387,13 +374,13 @@ export const AdminEditorialInfoManager: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowAddModal(false)}
-                className="px-4 py-2 rounded-lg text-xs font-semibold text-stone-600 hover:bg-stone-100"
+                className="px-4 py-2 rounded-lg text-xs font-semibold text-stone-600 hover:bg-stone-100 cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="px-5 py-2 rounded-lg text-xs font-bold bg-sky-700 hover:bg-sky-800 text-white"
+                className="px-5 py-2 rounded-lg text-xs font-bold bg-sky-700 hover:bg-sky-800 text-white cursor-pointer"
               >
                 Save Member
               </button>

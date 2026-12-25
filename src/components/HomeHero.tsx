@@ -168,8 +168,7 @@ export const HomeHero: React.FC = () => {
             transition={{ duration: 0.4, delay: 0.1 }}
             className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-slate-100/90 dark:bg-[#102344]/80 border border-[#1c355e]/25 dark:border-sky-500/40 text-[#1c355e] dark:text-sky-200 text-xs font-semibold tracking-wide shadow-2xs"
           >
-            <span className="w-2 h-2 rounded-full bg-[#1c355e] dark:bg-sky-400 animate-pulse" />
-            <EditableText id="hero_eyebrow" placeholder="Double-Blind Peer Reviewed   Open Access   Crossref Member" />
+            <EditableText id="hero_eyebrow" placeholder="Peer-Reviewed  •  Online Academic Journal  •  Social Sciences & Humanities" />
           </motion.div>
 
           <motion.h1
@@ -177,12 +176,12 @@ export const HomeHero: React.FC = () => {
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5, delay: 0.15 }}
-            className="font-serif text-3xl sm:text-4xl lg:text-5xl font-extrabold text-slate-900 dark:text-slate-100 tracking-tight leading-tight max-w-4xl mx-auto"
+            className="font-serif text-2xl sm:text-3xl lg:text-4xl font-extrabold text-slate-900 dark:text-slate-100 tracking-tight leading-tight max-w-4xl mx-auto"
           >
             <EditableText
               id="hero_title"
               multiline
-              placeholder="Contemporary Horizons in Social Sciences and Humanities"
+              placeholder="CHSSH : CONTEMPORARY HORIZON OF SOCIAL SCIENCE AND HUMANITIES"
             />
           </motion.h1>
 
@@ -195,7 +194,7 @@ export const HomeHero: React.FC = () => {
             <EditableText
               id="hero_subtitle"
               multiline
-              placeholder="Bridging empirical social sciences and critical humanistic inquiry to address transformative cultural, sociological, and philosophical dilemmas in a rapidly globalizing world."
+              placeholder="An online peer-reviewed academic journal publishing original research articles across Social Sciences and Humanities."
             />
           </motion.p>
 
@@ -238,7 +237,7 @@ export const HomeHero: React.FC = () => {
           </motion.div>
 
           {/* Editorial Announcements Callout Banner */}
-          {currentContent.show_announcements !== 'false' && (currentContent.announcement_text || currentContent.announcement_badge) && (
+          {currentContent.show_announcements === 'true' && (currentContent.home_announcement_text || currentContent.home_announcement_title) && (
             <motion.div
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
@@ -246,17 +245,20 @@ export const HomeHero: React.FC = () => {
               className="max-w-4xl mx-auto pt-3 text-left"
             >
               <div className="bg-amber-500/10 dark:bg-amber-500/15 border border-amber-500/30 rounded-xl p-3.5 sm:p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-2xs backdrop-blur-xs">
-                <div className="flex items-center gap-2.5">
+                <div className="flex items-start sm:items-center gap-2.5">
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-[11px] font-bold uppercase tracking-wider bg-amber-500 text-slate-950 font-mono shrink-0">
-                    <EditableText id="announcement_badge" placeholder="Announcement" />
+                    <EditableText id="home_announcement_badge" placeholder="Announcement" />
                   </span>
-                  <span className="text-xs text-slate-800 dark:text-slate-200 font-serif leading-snug">
-                    <EditableText id="announcement_text" placeholder="Submissions are currently invited for the upcoming issue." />
-                  </span>
+                  <div className="text-xs text-slate-800 dark:text-slate-200 font-serif leading-snug space-y-0.5">
+                    {currentContent.home_announcement_title && (
+                      <div className="font-bold">{currentContent.home_announcement_title}</div>
+                    )}
+                    <div>{currentContent.home_announcement_text}</div>
+                  </div>
                 </div>
-                {currentContent.announcement_date && (
+                {currentContent.home_announcement_date && (
                   <span className="text-[11px] text-amber-900 dark:text-amber-200 font-mono font-semibold shrink-0">
-                    <EditableText id="announcement_date" placeholder="Deadline: Nov 30" />
+                    {currentContent.home_announcement_date}
                   </span>
                 )}
               </div>
@@ -264,7 +266,7 @@ export const HomeHero: React.FC = () => {
           )}
         </div>
 
-        {/* Scholarly Metrics */}
+        {/* Factual Journal Profile Cards */}
         {currentContent.show_hero_stats !== 'false' && (
         <div className="max-w-6xl mx-auto mt-10 px-4">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
@@ -272,18 +274,18 @@ export const HomeHero: React.FC = () => {
               whileHover={{ y: -3, transition: { duration: 0.2 } }}
               className="bg-white/95 dark:bg-slate-900/90 backdrop-blur-xs p-4 sm:p-5 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-2xs hover:shadow-sm hover:border-[#1c355e]/40 dark:hover:border-sky-500/50 transition-all text-center space-y-1.5 group"
             >
-              <div className="text-2xl sm:text-3xl font-bold text-[#1c355e] dark:text-sky-400 font-serif group-hover:scale-105 transition-transform">
-                <EditableText id="stat_impact_factor" placeholder="2.84" />
+              <div className="text-xl sm:text-2xl font-bold text-[#1c355e] dark:text-sky-400 font-serif">
+                <EditableText id="stat_impact_factor" placeholder="Online" />
               </div>
               <div className="text-xs font-semibold text-slate-900 dark:text-slate-200">
-                <EditableText id="stat_impact_title" placeholder="Clarivate Impact Score" />
+                <EditableText id="stat_impact_title" placeholder="Publication Format" />
               </div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                <EditableText id="stat_impact_desc" placeholder="ESCI / JCR Evaluation Score (2025)" />
+                <EditableText id="stat_impact_desc" placeholder="Electronic PDF Publication" />
               </div>
               <div className="pt-1">
                 <span className="inline-block text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-blue-50 dark:bg-[#102344]/70 text-[#1c355e] dark:text-sky-300 border border-blue-200 dark:border-blue-900">
-                  <EditableText id="stat_impact_badge" placeholder="Journal Citation Reports" />
+                  ISSN (Online): {currentContent.issn_online || 'Applied for'}
                 </span>
               </div>
             </motion.div>
@@ -291,18 +293,18 @@ export const HomeHero: React.FC = () => {
               whileHover={{ y: -3, transition: { duration: 0.2 } }}
               className="bg-white/95 dark:bg-slate-900/90 backdrop-blur-xs p-4 sm:p-5 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-2xs hover:shadow-sm hover:border-slate-400 dark:hover:border-slate-700 transition-all text-center space-y-1.5 group"
             >
-              <div className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-100 font-serif group-hover:scale-105 transition-transform">
-                <EditableText id="stat_acceptance_rate" placeholder="24.5%" />
+              <div className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 font-serif">
+                <EditableText id="stat_acceptance_rate" placeholder="Double-Blind" />
               </div>
               <div className="text-xs font-semibold text-slate-900 dark:text-slate-200">
-                <EditableText id="stat_acceptance_title" placeholder="Acceptance Rate" />
+                <EditableText id="stat_acceptance_title" placeholder="Peer Review Policy" />
               </div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                <EditableText id="stat_acceptance_desc" placeholder="Rigorous Double-Blind Standard" />
+                <EditableText id="stat_acceptance_desc" placeholder="Independent Subject-Expert Evaluation" />
               </div>
               <div className="pt-1">
                 <span className="inline-block text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-                  <EditableText id="stat_acceptance_badge" placeholder="Merit & Quality Filter" />
+                  <EditableText id="stat_acceptance_badge" placeholder="Academic Integrity" />
                 </span>
               </div>
             </motion.div>
@@ -310,18 +312,18 @@ export const HomeHero: React.FC = () => {
               whileHover={{ y: -3, transition: { duration: 0.2 } }}
               className="bg-white/95 dark:bg-slate-900/90 backdrop-blur-xs p-4 sm:p-5 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-2xs hover:shadow-sm hover:border-slate-400 dark:hover:border-slate-700 transition-all text-center space-y-1.5 group"
             >
-              <div className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-slate-100 font-serif group-hover:scale-105 transition-transform">
-                <EditableText id="stat_review_time" placeholder="28 Days" />
+              <div className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 font-serif">
+                <EditableText id="stat_review_time" placeholder="English" />
               </div>
               <div className="text-xs font-semibold text-slate-900 dark:text-slate-200">
-                <EditableText id="stat_review_title" placeholder="First Editorial Decision" />
+                <EditableText id="stat_review_title" placeholder="Publication Language" />
               </div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                <EditableText id="stat_review_desc" placeholder="Average Time to First Decision" />
+                <EditableText id="stat_review_desc" placeholder="Social Sciences & Humanities" />
               </div>
               <div className="pt-1">
                 <span className="inline-block text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-blue-50 dark:bg-blue-950/70 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-800">
-                  <EditableText id="stat_review_badge" placeholder="Expeditious Peer Review" />
+                  <EditableText id="stat_review_badge" placeholder="Original Research" />
                 </span>
               </div>
             </motion.div>
@@ -329,18 +331,18 @@ export const HomeHero: React.FC = () => {
               whileHover={{ y: -3, transition: { duration: 0.2 } }}
               className="bg-white/95 dark:bg-slate-900/90 backdrop-blur-xs p-4 sm:p-5 rounded-xl border border-slate-200/90 dark:border-slate-800 shadow-2xs hover:shadow-sm hover:border-emerald-300 dark:hover:border-emerald-700 transition-all text-center space-y-1.5 group"
             >
-              <div className="text-2xl sm:text-3xl font-bold text-emerald-800 dark:text-emerald-400 font-serif group-hover:scale-105 transition-transform">
-                <EditableText id="stat_open_access" placeholder="Gold OA" />
+              <div className="text-xl sm:text-2xl font-bold text-emerald-800 dark:text-emerald-400 font-serif">
+                <EditableText id="stat_open_access" placeholder="Open Access" />
               </div>
               <div className="text-xs font-semibold text-slate-900 dark:text-slate-200">
-                <EditableText id="stat_open_access_title" placeholder="Open Access Model" />
+                <EditableText id="stat_open_access_title" placeholder="Reader Accessibility" />
               </div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                <EditableText id="stat_open_access_desc" placeholder="Creative Commons (CC BY 4.0)" />
+                <EditableText id="stat_open_access_desc" placeholder="Free Online Access to Published Articles" />
               </div>
               <div className="pt-1">
                 <span className="inline-block text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                  <EditableText id="stat_open_access_badge" placeholder="Subsidized / Zero Paywall" />
+                  <EditableText id="stat_open_access_badge" placeholder="Scholarly Dissemination" />
                 </span>
               </div>
             </motion.div>
@@ -560,43 +562,23 @@ export const HomeHero: React.FC = () => {
         )}
       </section>
 
-      {/* Indexing & Academic Partners Section */}
-      <section aria-labelledby="indexing-section-heading" className="max-w-6xl mx-auto px-4 pt-4">
-        <div className="bg-gradient-to-b from-[#eef4fb]/50 to-white dark:from-[#0a162b] dark:to-[#0f1115] rounded-2xl p-6 sm:p-8 border border-slate-200/90 dark:border-slate-800 text-center space-y-4 shadow-2xs transition-colors">
-          <div className="text-xs font-semibold text-[#1c355e] dark:text-sky-400 uppercase tracking-widest flex items-center justify-center gap-1.5">
-            <Globe className="w-3.5 h-3.5" />
-            <EditableText id="indexing_title" placeholder="Abstracting, Indexing & Archiving" />
-          </div>
-          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 max-w-2xl mx-auto font-serif">
-            <EditableText id="indexing_subtitle" placeholder="Ensuring maximum global discoverability and permanent digital preservation" />
-          </p>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
-            <div className="p-3 bg-white dark:bg-slate-850 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs text-center">
-              <div className="text-xs font-bold text-slate-900 dark:text-slate-100">Crossref DOI</div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">Member 10.5281</div>
+      {/* Indexing & Academic Partners Section (Only rendered if enabled and verified by Admin) */}
+      {currentContent.show_indexing_partners === 'true' && currentContent.indexing_partners && currentContent.indexing_partners.trim().length > 0 && (
+        <section aria-labelledby="indexing-section-heading" className="max-w-6xl mx-auto px-4 pt-4">
+          <div className="bg-gradient-to-b from-[#eef4fb]/50 to-white dark:from-[#0a162b] dark:to-[#0f1115] rounded-2xl p-6 sm:p-8 border border-slate-200/90 dark:border-slate-800 text-center space-y-4 shadow-2xs transition-colors">
+            <div className="text-xs font-semibold text-[#1c355e] dark:text-sky-400 uppercase tracking-widest flex items-center justify-center gap-1.5">
+              <Globe className="w-3.5 h-3.5" />
+              <EditableText id="indexing_title" placeholder="Indexing & Archiving" />
             </div>
-            <div className="p-3 bg-white dark:bg-slate-850 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs text-center">
-              <div className="text-xs font-bold text-slate-900 dark:text-slate-100">DOAJ</div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">Directory Open Access</div>
-            </div>
-            <div className="p-3 bg-white dark:bg-slate-850 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs text-center">
-              <div className="text-xs font-bold text-slate-900 dark:text-slate-100">Portico Archive</div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">Dark Archive Preservation</div>
-            </div>
-            <div className="p-3 bg-white dark:bg-slate-850 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs text-center">
-              <div className="text-xs font-bold text-slate-900 dark:text-slate-100">Google Scholar</div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">Global Academic Index</div>
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 max-w-2xl mx-auto font-serif">
+              <EditableText id="indexing_subtitle" placeholder="Verified repositories and indexing services" />
+            </p>
+            <div className="text-xs font-medium text-slate-600 dark:text-slate-300 leading-relaxed max-w-3xl mx-auto bg-white/70 dark:bg-slate-850/80 p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 font-mono">
+              <EditableText id="indexing_partners" multiline placeholder="" />
             </div>
           </div>
-          <div className="text-xs font-medium text-slate-600 dark:text-slate-300 leading-relaxed max-w-3xl mx-auto bg-white/70 dark:bg-slate-850/80 p-3 rounded-xl border border-slate-200/80 dark:border-slate-800 font-mono">
-            <EditableText
-              id="indexing_partners"
-              multiline
-              placeholder="Crossref DOI   Directory of Open Access Journals (DOAJ)   Google Scholar   Scopus Evaluation Candidate   EBSCOhost Academic Collection   Portico Digital Archive   PKP Preservation Network   WorldCat"
-            />
-          </div>
-        </div>
-      </section>
+        </section>
+      )}
     </div>
   );
 };

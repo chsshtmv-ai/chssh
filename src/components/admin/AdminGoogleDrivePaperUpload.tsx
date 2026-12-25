@@ -310,7 +310,7 @@ export const AdminGoogleDrivePaperUpload: React.FC<AdminGoogleDrivePaperUploadPr
         return {
           id: `auth_${Date.now()}_${idx}`,
           name: cleanName || 'Author',
-          affiliation: affiliation.trim() || 'Contemporary Horizons Research Network',
+          affiliation: affiliation.trim() || 'Institutional Affiliation',
           email: idx === 0 ? authorEmail.trim() : '',
           country: 'India',
           isCorresponding: idx === 0
@@ -333,13 +333,13 @@ export const AdminGoogleDrivePaperUpload: React.FC<AdminGoogleDrivePaperUploadPr
         trackId: trackId || undefined,
         disciplineId: disciplineId || undefined,
         disciplineName: disciplineName || undefined,
-        volume: Number(volume) || 7,
+        volume: Number(volume) || 1,
         issue: Number(issue) || 1,
         year: Number(year) || 2026,
         pages: pages.trim() || '1–24',
         doi: cleanDoi,
         publishedDate: publicationDate,
-        abstract: abstract.trim() || 'Scholarly research paper published in Contemporary Horizons in Social Sciences and Humanities.',
+        abstract: abstract.trim() || 'Scholarly research paper published in CHSSH : CONTEMPORARY HORIZON OF SOCIAL SCIENCE AND HUMANITIES.',
         certificateUrl: certificateUrl.trim() || undefined
       };
 

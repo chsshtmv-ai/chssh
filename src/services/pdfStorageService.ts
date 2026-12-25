@@ -202,7 +202,7 @@ export async function uploadAndPersistPdfAsset(
     title:
       title ||
       (slotId === 'cover_page'
-        ? 'Official Journal Issue Cover & Folio (Vol. 7, No. 1)'
+        ? 'Official Journal Issue Cover & Folio (Vol. 1, Issue 1)'
         : 'Official Journal Document'),
     description: description || 'Active publication document in official repository',
     category: slotId === 'cover_page' ? 'cover' : 'document',
@@ -339,7 +339,7 @@ export async function saveActivePdfToFirestore(
     title:
       data.title ||
       (slotId === 'cover_page'
-        ? 'Official Journal Issue Cover & Folio (Vol. 7, No. 1)'
+        ? 'Official Journal Issue Cover & Folio (Vol. 1, Issue 1)'
         : 'Official Journal Document'),
     description: data.description || 'Active publication document in official repository',
     category: slotId === 'cover_page' ? 'cover' : 'document',

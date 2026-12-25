@@ -187,7 +187,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
                       {content.journal_name} ({content.journal_short_name})
                     </div>
                     <div className="text-[10px] text-stone-500 font-mono">
-                      ISSN (Online): {content.issn_online || '2583-942X'} | ISSN (Print): {content.issn_print || '2583-9411'} | Volume 7, Issue 1 (2026)
+                      ISSN (Online): {content.issn_online || 'Applied for'} | ISSN (Print): {content.issn_print || 'Not applicable (Online-only)'}
                     </div>
                     <h3 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100 pt-2 font-serif">
                       {asset.title || 'Official Academic Submission Template'}
@@ -258,7 +258,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({
               <div>
                 <span className="block text-[10px] text-stone-400 dark:text-stone-500 uppercase font-mono">Volume / Folio</span>
                 <strong className="text-stone-900 dark:text-stone-100">
-                  {asset.volumeInfo || 'Vol. 7, Issue 1 (2026)'}
+                  {asset.volumeInfo || 'Volume 1, Issue 1 (2026)'}
                 </strong>
               </div>
               <div>

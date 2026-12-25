@@ -954,7 +954,7 @@ export const AdminVolumeIssueManagement: React.FC = () => {
                     type="text"
                     value={volTitle}
                     onChange={(e) => setVolTitle(e.target.value)}
-                    placeholder="e.g. Contemporary Horizons in Social Sciences & Humanities"
+                    placeholder="e.g. CHSSH : CONTEMPORARY HORIZON OF SOCIAL SCIENCE AND HUMANITIES"
                     className="w-full px-3 py-2 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-slate-900 dark:text-slate-100"
                   />
                 </div>

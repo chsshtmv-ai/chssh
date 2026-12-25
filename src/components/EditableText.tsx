@@ -60,7 +60,7 @@ export const EditableText: React.FC<EditableTextProps> = ({
     if (id === 'editor_in_chief_title' || id === 'editor_in_chief_affiliation') {
       value = 'Assistant Professor, Tamralipta Mahavidyalaya, Vidyasagar University';
     } else if (id === 'top_announcement_bar_text' || id === 'header_top_announcement') {
-      value = 'Contemporary Horizons in Social Sciences and Humanities (CHSSH)';
+      value = 'CHSSH : CONTEMPORARY HORIZON OF SOCIAL SCIENCE AND HUMANITIES';
     } else if (id === 'contact_office') {
       value = 'Tamralipta Mahavidyalaya, Abasbari, Tamluk, Purba Medinipur, West Bengal 721636, India';
     } else {

@@ -6,11 +6,11 @@ export const defaultCurrentIssueConfig: CurrentIssuePageConfig = {
     logoSize: 'md',
     logoAlignment: 'center',
     abbreviation: 'CHSSH',
-    fullName: 'Contemporary Horizons in Social Sciences and Humanities',
-    tagline: 'A Multidisciplinary Peer Review Journal',
-    description: 'Peer-reviewed, open-access international journal publishing rigorous scholarship across social theory, digital humanities, and cultural studies.',
-    issnOnline: '3048-9741',
-    issnPrint: '3048-9733',
+    fullName: 'CHSSH : CONTEMPORARY HORIZON OF SOCIAL SCIENCE AND HUMANITIES',
+    tagline: 'A Multidisciplinary Peer-Reviewed Academic Journal',
+    description: 'Peer-reviewed online academic journal publishing original research across Social Sciences and Humanities.',
+    issnOnline: 'Applied for',
+    issnPrint: 'Not applicable (Online-only)',
     headerBgColor: '#ffffff',
     headerTextColor: '#0f172a',
     headerSpacing: 'normal'
@@ -57,7 +57,7 @@ export const defaultCurrentIssueConfig: CurrentIssuePageConfig = {
     cellPadding: 'normal'
   },
   footer: {
-    message: 'Contemporary Horizons in Social Sciences and Humanities • An Open-Access Peer-Reviewed Academic Repository',
+    message: 'CHSSH : CONTEMPORARY HORIZON OF SOCIAL SCIENCE AND HUMANITIES • Peer-Reviewed Academic Journal',
     visible: true,
     textColor: '#64748b',
     fontSize: 'xs',

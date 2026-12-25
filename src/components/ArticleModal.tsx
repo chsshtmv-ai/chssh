@@ -81,11 +81,13 @@ export const ArticleModal: React.FC<ArticleModalProps> = ({ article, onClose }) 
   const mlaPagesStr = pages ? `, pp. ${pages}` : '';
   const chicagoPagesStr = pages ? `: ${pages}` : '';
 
+  const journalName = content.journal_name || 'CHSSH : CONTEMPORARY HORIZON OF SOCIAL SCIENCE AND HUMANITIES';
+
   const citations = {
-    apa: `${authorsString} (${year}). ${article.title}. Contemporary Horizons in Social Sciences and Humanities, ${volume}(${issue})${pagesStr}.${doiSuffix}`,
-    mla: `${authorsString}. "${article.title}." Contemporary Horizons in Social Sciences and Humanities, vol. ${volume}, no. ${issue}, ${year}${mlaPagesStr}.${doiSuffix}`,
-    chicago: `${authorsString}. "${article.title}." Contemporary Horizons in Social Sciences and Humanities ${volume}, no. ${issue} (${year})${chicagoPagesStr}.${doiSuffix}`,
-    bibtex: `@article{chssh_${article.trackingId.replace(/-/g, '_')},\n  title={${article.title}},\n  author={${authorsString}},\n  journal={Contemporary Horizons in Social Sciences and Humanities},\n  volume={${volume}},\n  number={${issue}},\n  pages={${pages || '—'}},\n  year={${year}}${doi ? `,\n  doi={${doi}}` : ''}\n}`
+    apa: `${authorsString} (${year}). ${article.title}. ${journalName}, ${volume}(${issue})${pagesStr}.${doiSuffix}`,
+    mla: `${authorsString}. "${article.title}." ${journalName}, vol. ${volume}, no. ${issue}, ${year}${mlaPagesStr}.${doiSuffix}`,
+    chicago: `${authorsString}. "${article.title}." ${journalName} ${volume}, no. ${issue} (${year})${chicagoPagesStr}.${doiSuffix}`,
+    bibtex: `@article{chssh_${article.trackingId.replace(/-/g, '_')},\n  title={${article.title}},\n  author={${authorsString}},\n  journal={${journalName}},\n  volume={${volume}},\n  number={${issue}},\n  pages={${pages || '—'}},\n  year={${year}}${doi ? `,\n  doi={${doi}}` : ''}\n}`
   };
 
   const handleCopyCitation = () => {

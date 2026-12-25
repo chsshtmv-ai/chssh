@@ -40,28 +40,69 @@ export const Header: React.FC<HeaderProps> = ({ onOpenAdminLogin }) => {
     currentAuthor,
     isAuthorLoggedIn,
     logoutAuthor,
-    openAuthorAuthModal
+    openAuthorAuthModal,
+    activeContent,
+    content
   } = useJournal();
+  const currentContent = activeContent || content;
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const pendingSubmissions = articles.filter(
     (a) => a.status === 'submitted' || a.status === 'under_review'
   ).length;
 
-  const mainNavItems = [
-    { id: 'home', labelKey: 'nav_home', defaultLabel: 'Home', icon: Compass },
-    { id: 'about', labelKey: 'nav_about', defaultLabel: 'About', icon: Info },
-    { id: 'current', labelKey: 'nav_current', defaultLabel: 'Current Issue', icon: BookOpen },
-    { id: 'archive', labelKey: 'nav_archive', defaultLabel: 'Archive & Search', icon: Search },
-    { id: 'aims', labelKey: 'nav_aims', defaultLabel: 'Aims & Scope', icon: Bookmark },
-    { id: 'guidelines', labelKey: 'nav_guidelines', defaultLabel: 'Author Guidelines', icon: FileCheck },
-    { id: 'editorial', labelKey: 'nav_editorial', defaultLabel: 'Editorial Board', icon: Users },
-    { id: 'advisory', labelKey: 'nav_advisory', defaultLabel: 'Advisory Board', icon: GraduationCap },
-    { id: 'reviewers', labelKey: 'nav_reviewers', defaultLabel: 'Reviewers', icon: Award },
-    { id: 'submit', labelKey: 'nav_submit', defaultLabel: 'Submit Manuscript', icon: Send },
-    { id: 'track', labelKey: 'nav_track', defaultLabel: 'Track Submission', icon: Search },
-    { id: 'contact', labelKey: 'nav_contact', defaultLabel: 'Contact', icon: Mail }
+  const defaultMainNavItems = [
+    { id: 'home', labelKey: 'nav_home', defaultLabel: 'Home', icon: Compass, active: true },
+    { id: 'about', labelKey: 'nav_about', defaultLabel: 'About the Journal', icon: Info, active: true },
+    { id: 'current', labelKey: 'nav_current', defaultLabel: 'Current Issue', icon: BookOpen, active: true },
+    { id: 'archive', labelKey: 'nav_archive', defaultLabel: 'Archives', icon: Search, active: true },
+    { id: 'aims', labelKey: 'nav_aims', defaultLabel: 'Aims & Scope', icon: Bookmark, active: true },
+    { id: 'guidelines', labelKey: 'nav_guidelines', defaultLabel: 'Author Guidelines', icon: FileCheck, active: true },
+    { id: 'editorial', labelKey: 'nav_editorial', defaultLabel: 'Editorial Board', icon: Users, active: true },
+    { id: 'reviewers', labelKey: 'nav_reviewers', defaultLabel: 'Reviewers', icon: Award, active: true },
+    { id: 'downloads', labelKey: 'nav_downloads', defaultLabel: 'Downloads', icon: Download, active: true },
+    { id: 'submit', labelKey: 'nav_submit', defaultLabel: 'Submit Manuscript', icon: Send, active: true },
+    { id: 'track', labelKey: 'nav_track', defaultLabel: 'Track Submission', icon: Search, active: true },
+    { id: 'contact', labelKey: 'nav_contact', defaultLabel: 'Contact', icon: Mail, active: true }
   ];
+
+  // Allow Admin Navigation Management to rename, reorder, or toggle menu items
+  const iconById: Record<string, any> = {
+    home: Compass,
+    about: Info,
+    current: BookOpen,
+    archive: Search,
+    aims: Bookmark,
+    guidelines: FileCheck,
+    editorial: Users,
+    reviewers: Award,
+    downloads: Download,
+    submit: Send,
+    track: Search,
+    contact: Mail
+  };
+
+  const mainNavItems = React.useMemo(() => {
+    if (currentContent.nav_items_json) {
+      try {
+        const parsed = JSON.parse(currentContent.nav_items_json);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed
+            .filter((item: any) => item && item.active !== false && item.id !== 'advisory' && !/advisory/i.test(String(item.label || '')))
+            .map((item: any) => ({
+              id: String(item.id),
+              labelKey: `nav_${item.id}`,
+              defaultLabel: String(item.label || item.id),
+              customLabel: String(item.label || ''),
+              icon: iconById[item.id] || Compass
+            }));
+        }
+      } catch {
+        // Fallback to default menu
+      }
+    }
+    return defaultMainNavItems;
+  }, [currentContent.nav_items_json]);
 
   const dynamicNavItems = [
     ...mainNavItems,
@@ -70,15 +111,8 @@ export const Header: React.FC<HeaderProps> = ({ onOpenAdminLogin }) => {
       : [])
   ];
 
-  // Include downloads if currently navigated to, ensuring route preservation
-  const navItems = activeTab === 'downloads'
-    ? [...dynamicNavItems, { id: 'downloads', labelKey: 'nav_downloads', defaultLabel: 'Downloads', icon: Download }]
-    : dynamicNavItems;
-
-  const mobileNavItems = [
-    ...dynamicNavItems,
-    { id: 'downloads', labelKey: 'nav_downloads', defaultLabel: 'Downloads', icon: Download }
-  ];
+  const navItems = dynamicNavItems;
+  const mobileNavItems = dynamicNavItems;
 
   const handleNavClick = (tabId: string) => {
     setActiveTab(tabId);
@@ -92,10 +126,10 @@ export const Header: React.FC<HeaderProps> = ({ onOpenAdminLogin }) => {
       {/* TOP MAROON ANNOUNCEMENT STRIP (Row 0)                                      */}
       {/* ========================================================================= */}
       <div className="bg-[#5c1626] dark:bg-[#340913] text-[#fdf5f0] border-b border-[#420f1b] dark:border-[#26060e] text-xs sm:text-[13px] font-serif py-1.5 px-4 sm:px-6 lg:px-8 text-center tracking-wide transition-colors">
-        <div className="max-w-7xl mx-auto flex items-center justify-center">
+        <div className="max-w-7xl mx-auto flex items-center justify-center font-semibold">
           <EditableText
             id="top_announcement_bar_text"
-            placeholder="Contemporary Horizons in Social Sciences and Humanities (CHSSH)"
+            placeholder="CHSSH : CONTEMPORARY HORIZON OF SOCIAL SCIENCE AND HUMANITIES"
           />
         </div>
       </div>
@@ -196,21 +230,21 @@ export const Header: React.FC<HeaderProps> = ({ onOpenAdminLogin }) => {
               <span className="flex items-center gap-1.5 shrink-0">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
                 <span>ISSN (Online):</span>{' '}
-                <EditableText id="issn_online" className="text-sky-300 dark:text-sky-300 font-semibold" placeholder="0000" />
+                <EditableText id="issn_online" className="text-sky-300 dark:text-sky-300 font-semibold" placeholder="Applied for" />
               </span>
               <span className="text-blue-300/40">|</span>
               <span className="shrink-0">
                 <span>ISSN (Print):</span>{' '}
-                <EditableText id="issn_print" className="text-slate-300 dark:text-slate-300" placeholder="yet to assign" />
+                <EditableText id="issn_print" className="text-slate-300 dark:text-slate-300" placeholder="Not applicable (Online-only)" />
               </span>
               <span className="text-blue-300/40 hidden sm:inline">|</span>
               <span className="hidden sm:inline shrink-0">
                 <span>DOI Prefix:</span>{' '}
-                <EditableText id="doi_prefix" className="text-slate-300 dark:text-slate-300" placeholder="10.5281/chssh" />
+                <EditableText id="doi_prefix" className="text-slate-300 dark:text-slate-300" placeholder="10.5281/zenodo" />
               </span>
               <span className="text-blue-300/40 hidden md:inline">|</span>
               <span className="hidden md:inline text-sky-200 font-sans font-medium text-[11px] px-2 py-0.2 rounded bg-[#1c355e]/90 border border-sky-400/30 shrink-0">
-                <EditableText id="header_access_badge" placeholder="Gold Open Access (CC BY 4.0)" />
+                <EditableText id="header_access_badge" placeholder="Open Access (Online)" />
               </span>
             </div>
 
@@ -309,24 +343,24 @@ export const Header: React.FC<HeaderProps> = ({ onOpenAdminLogin }) => {
                 </span>
                 <span className="text-slate-300 dark:text-slate-600"> </span>
                 <span className="text-slate-500 dark:text-slate-400">
-                  <EditableText id="header_established" placeholder="Established 2019" />
+                  <EditableText id="header_established" placeholder="Started 2026" />
                 </span>
               </div>
               <h1
                 onClick={() => handleNavClick('home')}
-                className="font-serif text-2xl sm:text-3xl lg:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100 leading-tight cursor-pointer hover:text-[#1c355e] dark:hover:text-sky-300 transition-colors"
+                className="font-serif text-xl sm:text-2xl lg:text-[26px] font-bold tracking-tight text-slate-900 dark:text-slate-100 leading-tight cursor-pointer hover:text-[#1c355e] dark:hover:text-sky-300 transition-colors"
               >
                 <EditableText
                   id="journal_name"
                   tag="span"
-                  placeholder="Contemporary Horizons in Social Sciences and Humanities"
+                  placeholder="CHSSH : CONTEMPORARY HORIZON OF SOCIAL SCIENCE AND HUMANITIES"
                 />
               </h1>
               <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 font-serif italic">
                 <EditableText
                   id="journal_tagline"
                   tag="span"
-                  placeholder="An International, Peer-Reviewed, Open-Access Journal of Critical Scholarship"
+                  placeholder="An International, Peer-Reviewed, Open-Access Online Scholarly Journal"
                 />
               </p>
             </div>
@@ -376,13 +410,13 @@ export const Header: React.FC<HeaderProps> = ({ onOpenAdminLogin }) => {
             {/* Mobile Utility Summary */}
             <div className="pb-2 mb-2 border-b border-[#1E3A63]/60 text-[11px] font-mono text-white/80 flex flex-col gap-1">
               <div className="flex items-center justify-between">
-                <span>ISSN (Online): <EditableText id="issn_online" className="text-[#D9B56D] font-semibold" placeholder="0000" /></span>
-                <span>ISSN (Print): <EditableText id="issn_print" placeholder="yet to assign" /></span>
+                <span>ISSN (Online): <EditableText id="issn_online" className="text-[#D9B56D] font-semibold" placeholder="Applied for" /></span>
+                <span>ISSN (Print): <EditableText id="issn_print" placeholder="Not applicable (Online-only)" /></span>
               </div>
               <div className="flex items-center justify-between">
-                <span>DOI: <EditableText id="doi_prefix" placeholder="10.5281/chssh" /></span>
+                <span>DOI: <EditableText id="doi_prefix" placeholder="10.5281/zenodo" /></span>
                 <span className="text-[10px] text-[#D9B56D] font-sans font-medium px-1.5 py-0.5 rounded bg-[#1E3A63] border border-[#D9B56D]/40">
-                  <EditableText id="header_access_badge" placeholder="Gold Open Access (CC BY 4.0)" />
+                  <EditableText id="header_access_badge" placeholder="Open Access (Online)" />
                 </span>
               </div>
             </div>

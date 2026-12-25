@@ -33,27 +33,27 @@ export const AdminHomepageManager: React.FC = () => {
 
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-stone-700 dark:text-stone-300">
-              Impact Factor / Indexing Badge
+              Journal Access / Format Tag
             </label>
             <input
               type="text"
-              value={draftContent.hero_impact_badge || ''}
-              onChange={(e) => updateDraftContentText('hero_impact_badge', e.target.value)}
+              value={draftContent.header_access_badge || ''}
+              onChange={(e) => updateDraftContentText('header_access_badge', e.target.value)}
               className="w-full px-3 py-2 text-xs rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-850 text-stone-900 dark:text-stone-100"
-              placeholder="e.g. Impact Factor 2.84 • Crossref DOI"
+              placeholder="e.g. Open Access (Online)"
             />
           </div>
 
           <div className="space-y-1.5 md:col-span-2">
             <label className="text-xs font-semibold text-stone-700 dark:text-stone-300">
-              Hero Main Heading (Journal Title)
+              Hero Main Heading (Exact Official Journal Title)
             </label>
             <input
               type="text"
               value={draftContent.hero_title || ''}
               onChange={(e) => updateDraftContentText('hero_title', e.target.value)}
               className="w-full px-3 py-2 text-xs font-serif font-bold rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-850 text-stone-900 dark:text-stone-100"
-              placeholder="Contemporary Horizons in Social Sciences and Humanities"
+              placeholder="CHSSH : CONTEMPORARY HORIZON OF SOCIAL SCIENCE AND HUMANITIES"
             />
           </div>
 
@@ -102,23 +102,23 @@ export const AdminHomepageManager: React.FC = () => {
             </label>
             <input
               type="text"
-              value={draftContent.announcement_badge || ''}
-              onChange={(e) => updateDraftContentText('announcement_badge', e.target.value)}
+              value={draftContent.home_announcement_badge || draftContent.announcement_badge || ''}
+              onChange={(e) => updateDraftContentText('home_announcement_badge', e.target.value)}
               className="w-full px-3 py-2 text-xs rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-850 text-stone-900 dark:text-stone-100"
-              placeholder="Call for Papers 2026"
+              placeholder="Call for Papers"
             />
           </div>
 
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-stone-700 dark:text-stone-300">
-              Submission Deadline Date / Note
+              Announcement Headline
             </label>
             <input
               type="text"
-              value={draftContent.announcement_date || ''}
-              onChange={(e) => updateDraftContentText('announcement_date', e.target.value)}
+              value={draftContent.home_announcement_title || draftContent.announcement_date || ''}
+              onChange={(e) => updateDraftContentText('home_announcement_title', e.target.value)}
               className="w-full px-3 py-2 text-xs rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-850 text-stone-900 dark:text-stone-100"
-              placeholder="e.g. Submissions Open for Vol. 1, Issue 2 • Deadline: June 30, 2026"
+              placeholder="Manuscript Submissions Open for Upcoming Issue"
             />
           </div>
 
@@ -128,10 +128,10 @@ export const AdminHomepageManager: React.FC = () => {
             </label>
             <textarea
               rows={2}
-              value={draftContent.announcement_text || ''}
-              onChange={(e) => updateDraftContentText('announcement_text', e.target.value)}
+              value={draftContent.home_announcement_text || draftContent.announcement_text || ''}
+              onChange={(e) => updateDraftContentText('home_announcement_text', e.target.value)}
               className="w-full px-3 py-2 text-xs rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-850 text-stone-900 dark:text-stone-100"
-              placeholder="Submissions are invited for the upcoming issue across all social sciences and humanities disciplines..."
+              placeholder="Original research articles are invited across social sciences and humanities..."
             />
           </div>
         </div>

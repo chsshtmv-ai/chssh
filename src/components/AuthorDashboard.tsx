@@ -741,7 +741,7 @@ export const AuthorDashboard: React.FC = () => {
                         Certificate of Academic Publication
                       </h3>
                       <p className="text-xs text-slate-600 dark:text-slate-300 font-serif">
-                        Issued by Contemporary Horizons in Social Sciences and Humanities for manuscript{' '}
+                        Issued by CHSSH : CONTEMPORARY HORIZON OF SOCIAL SCIENCE AND HUMANITIES for manuscript{' '}
                         <strong className="font-mono">{activeArticle.trackingId}</strong>.
                       </p>
                     </div>

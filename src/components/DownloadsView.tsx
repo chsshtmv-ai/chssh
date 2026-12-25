@@ -24,6 +24,7 @@ import { parseGoogleDriveUrl } from '../utils/googleDriveUtils';
 export const DownloadsView: React.FC = () => {
   const { content, uploadedAssets, openAdminAssetUploader, isAdmin, fetchActivePdf } = useJournal();
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
 
   // Document Preview Modal State
   const [previewAsset, setPreviewAsset] = useState<JournalUploadedAsset | null>(null);
@@ -34,13 +35,30 @@ export const DownloadsView: React.FC = () => {
     fetchActivePdf('cover_page').catch(() => {});
   }, []);
 
-  // Filter only genuine downloadable files uploaded and approved by the admin or linked to Google Drive
-  const genuineDownloads = Object.values(uploadedAssets || {}).filter((asset) => {
-    if (!asset || asset.id === 'journal_logo' || asset.category === 'logo') return false;
-    const hasValidFile = Boolean(asset.downloadURL || asset.fileUrl || asset.fileDataUrl || asset.driveUrl || asset.driveFileId);
-    const isApprovedAndUploaded = Boolean(asset.isUploaded || asset.downloadURL || asset.status === 'active' || asset.driveUrl || asset.driveFileId);
-    return isApprovedAndUploaded && hasValidFile;
-  });
+  // Filter strictly to active, published, genuine downloadable files uploaded by admin or linked to Google Drive
+  const genuineDownloads = Object.values(uploadedAssets || {})
+    .filter((asset) => {
+      if (!asset) return false;
+      if (
+        asset.id === 'journal_logo' ||
+        asset.category === 'logo' ||
+        asset.id === 'publisher_consent' ||
+        asset.category === 'publisher_consent'
+      ) {
+        return false;
+      }
+      if (asset.status === 'inactive' || asset.status === 'archived' || asset.isPublished === false) {
+        return false;
+      }
+      const hasValidFile = Boolean(
+        asset.downloadURL || asset.fileUrl || asset.fileDataUrl || asset.driveUrl || asset.driveFileId
+      );
+      const isApprovedAndUploaded = Boolean(
+        asset.isUploaded || asset.downloadURL || asset.status === 'active' || asset.driveUrl || asset.driveFileId
+      );
+      return isApprovedAndUploaded && hasValidFile;
+    })
+    .sort((a, b) => (a.order ?? 999) - (b.order ?? 999));
 
   const getAssetIcon = (category?: string, id?: string) => {
     if (id === 'cover_page' || category === 'cover') return BookOpen;
@@ -67,7 +85,7 @@ export const DownloadsView: React.FC = () => {
           document.body.removeChild(a);
           return;
         } else if (!parsed.isValid) {
-          alert(`The Google Drive link for "${asset.title}" is invalid. Please verify in CMS.`);
+          setDownloadError(`The Google Drive link for "${asset.title}" could not be resolved. Please contact the editorial office.`);
           return;
         }
       }
@@ -145,6 +163,19 @@ export const DownloadsView: React.FC = () => {
           )}
         </div>
       </motion.div>
+
+      {downloadError && (
+        <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-200 flex items-center justify-between gap-3">
+          <span>{downloadError}</span>
+          <button
+            type="button"
+            onClick={() => setDownloadError(null)}
+            className="font-bold underline cursor-pointer shrink-0"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* Genuine Downloads List / Empty State */}
       {genuineDownloads.length === 0 ? (
@@ -254,8 +285,8 @@ export const DownloadsView: React.FC = () => {
           Archival Notice &amp; Compliance
         </h4>
         <p className="leading-relaxed font-serif">
-          All published files and documentation hosted on this repository are maintained by the editorial administration of{' '}
-          <strong>{content.journal_name}</strong> under prefix <strong>{content.doi_prefix || '10.5281/chssh'}</strong>.
+          All published files and documentation hosted on this repository are uploaded and maintained directly by the editorial office of{' '}
+          <strong>{content.journal_name || 'CHSSH : CONTEMPORARY HORIZON OF SOCIAL SCIENCE AND HUMANITIES'}</strong>.
         </p>
       </div>
 

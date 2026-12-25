@@ -6,7 +6,7 @@ export const initialVolumes: JournalVolume[] = [
     volumeNumber: 1,
     year: 2026,
     title: 'Volume 1 (2026)',
-    description: 'Inaugural Volume of Contemporary Horizons in Social Sciences and Humanities (CHSSH)',
+    description: 'Inaugural Volume of CHSSH : CONTEMPORARY HORIZON OF SOCIAL SCIENCE AND HUMANITIES',
     status: 'published',
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-09-30T00:00:00.000Z'

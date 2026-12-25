@@ -35,11 +35,13 @@ import {
   Send,
   FolderOpen,
   Layers,
-  Compass
+  Compass,
+  ShieldCheck,
+  Building2,
+  SlidersHorizontal
 } from 'lucide-react';
 import { AdminEditorialBoard } from './AdminEditorialBoard';
 import { AdminDisciplineTrackManagement } from './AdminDisciplineTrackManagement';
-import { AdminAdvisoryBoard } from './AdminAdvisoryBoard';
 import { AdminReviewersPanel } from './AdminReviewersPanel';
 import { AdminManuscriptDownloads } from './AdminManuscriptDownloads';
 import { AdminPublicationSection } from './AdminPublicationSection';
@@ -64,6 +66,44 @@ import { AdminContactManager } from './cms/AdminContactManager';
 import { AdminHeaderFooterManager } from './cms/AdminHeaderFooterManager';
 import { AdminDesignManager } from './cms/AdminDesignManager';
 import { AdminOtherPagesManager } from './cms/AdminOtherPagesManager';
+import { AdminIssnPublisherSeoManager, IssnCmsMode } from './cms/AdminIssnPublisherSeoManager';
+
+type CmsSectionId =
+  | 'issn'
+  | 'general'
+  | 'journal_info'
+  | 'publisher'
+  | 'home'
+  | 'about'
+  | 'aims'
+  | 'guidelines'
+  | 'submission'
+  | 'policy'
+  | 'ethics'
+  | 'editorial'
+  | 'contact'
+  | 'navigation'
+  | 'footer'
+  | 'branding'
+  | 'seo'
+  | 'announcements'
+  | 'header_footer'
+  | 'design'
+  | 'other';
+
+const ISSN_CMS_MODES = new Set<string>([
+  'general',
+  'journal_info',
+  'publisher',
+  'submission',
+  'policy',
+  'navigation',
+  'footer',
+  'branding',
+  'seo',
+  'issn',
+  'announcements'
+]);
 
 export const AdminPanel: React.FC = () => {
   const {
@@ -87,11 +127,6 @@ export const AdminPanel: React.FC = () => {
     addEditorialMember,
     updateEditorialMember,
     deleteEditorialMember,
-    advisoryBoard,
-    addAdvisoryMember,
-    updateAdvisoryMember,
-    deleteAdvisoryMember,
-    resetAdvisoryBoardToDefaults,
     reviewers,
     acceptReviewer,
     rejectReviewer,
@@ -146,8 +181,16 @@ export const AdminPanel: React.FC = () => {
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [isLoadingPreview, setIsLoadingPreview] = useState(false);
   const [docSlotTabs, setDocSlotTabs] = useState<Record<string, 'manage' | 'publish'>>({});
-  const [cmsActiveSection, setCmsActiveSection] = useState<'home' | 'about' | 'aims' | 'guidelines' | 'ethics' | 'editorial' | 'contact' | 'header_footer' | 'design' | 'other'>('home');
+  const [cmsActiveSection, setCmsActiveSection] = useState<CmsSectionId>('issn');
   const [isRevisionsModalOpen, setIsRevisionsModalOpen] = useState(false);
+  const [showCentralLauncher, setShowCentralLauncher] = useState(true);
+  const [panelNotice, setPanelNotice] = useState<string | null>(null);
+  const [confirmRemoveSlot, setConfirmRemoveSlot] = useState<string | null>(null);
+
+  const openCmsSection = (section: CmsSectionId) => {
+    setCmsActiveSection(section);
+    setAdminActiveSubTab('texts');
+  };
 
   if (!isAdmin) {
     const isUnauthorizedGoogleAccount = Boolean(
@@ -452,7 +495,7 @@ export const AdminPanel: React.FC = () => {
       }
 
       if (!finalUrl) {
-        alert('No document file has been uploaded for this slot yet. Please select and upload a file first.');
+        setPanelNotice('No document file has been uploaded for this slot yet. Please select and upload a file first.');
         return;
       }
 
@@ -473,7 +516,7 @@ export const AdminPanel: React.FC = () => {
       setIsPreviewOpen(true);
     } catch (err) {
       console.error('Error previewing active asset:', err);
-      alert('Unable to load the document. Please try again.');
+      setPanelNotice('Unable to load the document preview. Please verify the uploaded file and try again.');
     } finally {
       setIsLoadingPreview(false);
       setFetchingPdfSlot(null);
@@ -511,12 +554,132 @@ export const AdminPanel: React.FC = () => {
       return;
     }
 
-    alert('No document file has been uploaded for this slot yet. Please select and upload a file first.');
+    setPanelNotice('No document file has been uploaded for this slot yet. Please select and upload a file first.');
   };
 
+  const cmsSectionLabels: Record<CmsSectionId, string> = {
+    issn: 'ISSN Compliance & PDF Template',
+    general: 'General Settings',
+    journal_info: 'Journal Information',
+    publisher: 'Publisher Information & Consent Letter',
+    home: 'Homepage Content',
+    about: 'About the Journal',
+    aims: 'Aims & Scope (12 Areas)',
+    guidelines: 'Author Guidelines (13 Sections)',
+    submission: 'Submission Guidelines',
+    policy: 'Publication Policy',
+    ethics: 'Publication Ethics',
+    editorial: 'Editorial Narrative',
+    contact: 'Contact Information',
+    navigation: 'Navigation Menu',
+    footer: 'Footer Management',
+    branding: 'Logo & Branding',
+    seo: 'SEO Settings',
+    announcements: 'Announcements',
+    header_footer: 'Top Bar & Footer Text',
+    design: 'Theme & Design',
+    other: 'Other Public Pages'
+  };
+
+  const centralDashboardModules: Array<{
+    num: number;
+    label: string;
+    active: boolean;
+    onClick: () => void;
+    highlight?: boolean;
+  }> = [
+    { num: 1, label: 'General Settings', active: adminActiveSubTab === 'texts' && cmsActiveSection === 'general', onClick: () => openCmsSection('general') },
+    { num: 2, label: 'Journal Information', active: adminActiveSubTab === 'texts' && cmsActiveSection === 'journal_info', onClick: () => openCmsSection('journal_info') },
+    { num: 3, label: 'Publisher Info & Consent', active: adminActiveSubTab === 'texts' && cmsActiveSection === 'publisher', onClick: () => openCmsSection('publisher'), highlight: true },
+    { num: 4, label: 'Homepage Content', active: adminActiveSubTab === 'texts' && cmsActiveSection === 'home', onClick: () => openCmsSection('home') },
+    { num: 5, label: 'About the Journal', active: adminActiveSubTab === 'texts' && cmsActiveSection === 'about', onClick: () => openCmsSection('about') },
+    { num: 6, label: 'Aims & Scope', active: adminActiveSubTab === 'texts' && cmsActiveSection === 'aims', onClick: () => openCmsSection('aims') },
+    { num: 7, label: `Editorial Board (${editorialBoard.length})`, active: adminActiveSubTab === 'board' || adminActiveSubTab === 'advisory', onClick: () => setAdminActiveSubTab('board'), highlight: true },
+    { num: 8, label: 'Author Guidelines (13)', active: adminActiveSubTab === 'texts' && cmsActiveSection === 'guidelines', onClick: () => openCmsSection('guidelines') },
+    { num: 9, label: 'Submission Details', active: adminActiveSubTab === 'texts' && cmsActiveSection === 'submission', onClick: () => openCmsSection('submission') },
+    { num: 10, label: 'Publication Policy', active: adminActiveSubTab === 'texts' && cmsActiveSection === 'policy', onClick: () => openCmsSection('policy') },
+    { num: 11, label: 'Current Issue CMS', active: adminActiveSubTab === 'current-issue', onClick: () => setAdminActiveSubTab('current-issue') },
+    { num: 12, label: `Archives / Issues (${issues.length})`, active: adminActiveSubTab === 'volumes', onClick: () => setAdminActiveSubTab('volumes') },
+    { num: 13, label: 'Published Papers & DOIs', active: adminActiveSubTab === 'publication', onClick: () => setAdminActiveSubTab('publication') },
+    { num: 14, label: 'Downloads & Assets', active: adminActiveSubTab === 'assets', onClick: () => setAdminActiveSubTab('assets') },
+    { num: 15, label: 'Contact Information', active: adminActiveSubTab === 'texts' && cmsActiveSection === 'contact', onClick: () => openCmsSection('contact') },
+    { num: 16, label: 'Navigation Menu', active: adminActiveSubTab === 'texts' && cmsActiveSection === 'navigation', onClick: () => openCmsSection('navigation') },
+    { num: 17, label: 'Footer Management', active: adminActiveSubTab === 'texts' && cmsActiveSection === 'footer', onClick: () => openCmsSection('footer') },
+    { num: 18, label: 'Logo & Branding', active: adminActiveSubTab === 'texts' && cmsActiveSection === 'branding', onClick: () => openCmsSection('branding') },
+    { num: 19, label: 'SEO & Metadata', active: adminActiveSubTab === 'texts' && cmsActiveSection === 'seo', onClick: () => openCmsSection('seo') },
+    { num: 20, label: 'ISSN Audit & PDF Template', active: adminActiveSubTab === 'texts' && cmsActiveSection === 'issn', onClick: () => openCmsSection('issn'), highlight: true }
+  ];
+
   return (
-    <div className="max-w-7xl mx-auto space-y-6">
-      {/* Admin Subtabs Bar */}
+    <div className="max-w-7xl mx-auto space-y-5">
+      {/* Inline Notice Banner */}
+      {panelNotice && (
+        <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 text-xs">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 text-amber-600" />
+            <span>{panelNotice}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setPanelNotice(null)}
+            className="p-1 rounded-md hover:bg-amber-200/60 dark:hover:bg-amber-900/50 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Central Website Management Dashboard (20-Section Quick Control Center) */}
+      <div className="bg-white dark:bg-stone-900 rounded-xl border border-stone-200/90 dark:border-stone-800 p-4 shadow-2xs space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-[#1c355e] dark:text-sky-400 shrink-0" />
+            <h2 className="font-serif text-sm sm:text-base font-bold text-slate-900 dark:text-slate-100">
+              Central Website Management Dashboard (ISSN India Compliance &amp; Full CMS)
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowCentralLauncher((prev) => !prev)}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-stone-200 dark:border-stone-700 text-[11px] font-semibold text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer"
+          >
+            <SlidersHorizontal className="w-3 h-3" />
+            <span>{showCentralLauncher ? 'Hide 20-Section Grid' : 'Show 20-Section Grid'}</span>
+          </button>
+        </div>
+
+        {showCentralLauncher && (
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-1.5 text-[11px]">
+            {centralDashboardModules.map((mod) => (
+              <button
+                key={mod.num}
+                type="button"
+                onClick={mod.onClick}
+                className={`flex items-center gap-1.5 px-2.5 py-2 rounded-lg text-left transition cursor-pointer border ${
+                  mod.active
+                    ? 'bg-[#102344] text-white border-[#102344] font-bold shadow-xs'
+                    : mod.highlight
+                    ? 'bg-sky-50/70 dark:bg-sky-950/30 border-sky-200 dark:border-sky-800/70 text-[#102344] dark:text-sky-200 font-semibold hover:bg-sky-100/70 dark:hover:bg-sky-900/40'
+                    : 'bg-stone-50/70 dark:bg-stone-850 border-stone-200/80 dark:border-stone-800 text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800'
+                }`}
+              >
+                <span
+                  className={`w-4 h-4 rounded text-[9px] font-mono font-bold flex items-center justify-center shrink-0 ${
+                    mod.active
+                      ? 'bg-white/20 text-white'
+                      : 'bg-stone-200/80 dark:bg-stone-700 text-stone-700 dark:text-stone-200'
+                  }`}
+                >
+                  {mod.num}
+                </span>
+                <span className="truncate">{mod.label}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Admin Operational Subtabs Bar */}
       <div className="bg-white dark:bg-stone-900 rounded-xl border border-stone-200/90 dark:border-stone-800 p-2 shadow-2xs overflow-x-auto">
         <div className="flex items-center gap-1 min-w-max text-xs font-medium">
           <button
@@ -581,7 +744,7 @@ export const AdminPanel: React.FC = () => {
             }`}
           >
             <Edit3 className="w-3.5 h-3.5" />
-            <span>Site Texts CMS</span>
+            <span>Website &amp; ISSN CMS</span>
           </button>
 
           <button
@@ -594,33 +757,20 @@ export const AdminPanel: React.FC = () => {
             }`}
           >
             <Compass className="w-3.5 h-3.5 text-sky-400" />
-            <span>Discipline &amp; Subject Track Management</span>
+            <span>Discipline &amp; Subject Tracks</span>
           </button>
 
           <button
             type="button"
             onClick={() => setAdminActiveSubTab('board')}
             className={`flex items-center gap-2 px-3.5 py-2 rounded-lg transition-colors cursor-pointer ${
-              adminActiveSubTab === 'board'
+              adminActiveSubTab === 'board' || adminActiveSubTab === 'advisory'
                 ? 'bg-[#102344] text-white shadow-xs'
                 : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-stone-800'
             }`}
           >
             <Users className="w-3.5 h-3.5" />
             <span>Editorial Board ({editorialBoard.length})</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setAdminActiveSubTab('advisory')}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-lg transition-colors cursor-pointer ${
-              adminActiveSubTab === 'advisory'
-                ? 'bg-[#102344] text-white shadow-xs'
-                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-stone-800'
-            }`}
-          >
-            <GraduationCap className="w-3.5 h-3.5" />
-            <span>Advisory Board ({advisoryBoard.length})</span>
           </button>
 
           <button
@@ -715,56 +865,49 @@ export const AdminPanel: React.FC = () => {
       {/* SUBTAB: Typesetting & DOIs */}
       {adminActiveSubTab === 'publication' && <AdminPublicationSection />}
 
-      {/* SUBTAB: Complete CMS Suite */}
+      {/* SUBTAB: Complete CMS & ISSN Compliance Suite */}
       {adminActiveSubTab === 'texts' && (
         <div className="space-y-6">
           {/* 1. Global Publishing Workflow Toolbar */}
           <CmsPublishToolbar
             onOpenRevisions={() => setIsRevisionsModalOpen(true)}
-            sectionName={`CMS Manager: ${
-              cmsActiveSection === 'home'
-                ? 'Homepage'
-                : cmsActiveSection === 'about'
-                ? 'About Journal'
-                : cmsActiveSection === 'aims'
-                ? 'Aims & Scope'
-                : cmsActiveSection === 'guidelines'
-                ? 'Author Guidelines'
-                : cmsActiveSection === 'ethics'
-                ? 'Publication Ethics'
-                : cmsActiveSection === 'editorial'
-                ? 'Editorial & Reviewers'
-                : cmsActiveSection === 'contact'
-                ? 'Contact Page'
-                : cmsActiveSection === 'header_footer'
-                ? 'Header & Footer'
-                : cmsActiveSection === 'design'
-                ? 'Design & Appearance'
-                : 'Other Public Pages'
-            }`}
+            sectionName={`CMS Manager: ${cmsSectionLabels[cmsActiveSection] || 'Website CMS'}`}
           />
 
-          {/* 2. CMS Navigation Pills */}
-          <div className="bg-white dark:bg-stone-900 rounded-xl border border-stone-200/90 dark:border-stone-800 p-2 shadow-2xs overflow-x-auto">
-            <div className="flex items-center gap-1.5 min-w-max text-xs font-medium">
-              {[
-                { id: 'home', label: 'A. Homepage' },
-                { id: 'about', label: 'B. About Journal' },
-                { id: 'aims', label: 'C. Aims & Scope' },
-                { id: 'guidelines', label: 'D. Guidelines' },
-                { id: 'ethics', label: 'E. Ethics' },
-                { id: 'editorial', label: 'F. Editorial Info' },
-                { id: 'contact', label: 'G. Contact Page' },
-                { id: 'header_footer', label: 'H. Header & Footer' },
-                { id: 'design', label: 'I. Design' },
-                { id: 'other', label: 'J. Other Pages' }
-              ].map((tab) => {
+          {/* 2. CMS Section Selector */}
+          <div className="bg-white dark:bg-stone-900 rounded-xl border border-stone-200/90 dark:border-stone-800 p-2.5 shadow-2xs">
+            <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium">
+              {(
+                [
+                  { id: 'issn', label: 'ISSN Audit & PDF Template' },
+                  { id: 'general', label: 'General Settings' },
+                  { id: 'journal_info', label: 'Journal Info' },
+                  { id: 'publisher', label: 'Publisher & Consent PDF' },
+                  { id: 'home', label: 'Homepage' },
+                  { id: 'about', label: 'About Journal' },
+                  { id: 'aims', label: 'Aims & Scope' },
+                  { id: 'guidelines', label: 'Author Guidelines (13)' },
+                  { id: 'submission', label: 'Submission Details' },
+                  { id: 'policy', label: 'Publication Policy' },
+                  { id: 'ethics', label: 'Ethics' },
+                  { id: 'editorial', label: 'Editorial Info' },
+                  { id: 'contact', label: 'Contact Page' },
+                  { id: 'navigation', label: 'Navigation Menu' },
+                  { id: 'footer', label: 'Footer' },
+                  { id: 'branding', label: 'Logo & Branding' },
+                  { id: 'seo', label: 'SEO & Metadata' },
+                  { id: 'announcements', label: 'Announcements' },
+                  { id: 'header_footer', label: 'Header Text' },
+                  { id: 'design', label: 'Theme & Design' },
+                  { id: 'other', label: 'Other Pages' }
+                ] as Array<{ id: CmsSectionId; label: string }>
+              ).map((tab) => {
                 const isActive = cmsActiveSection === tab.id;
                 return (
                   <button
                     key={tab.id}
                     type="button"
-                    onClick={() => setCmsActiveSection(tab.id as any)}
+                    onClick={() => setCmsActiveSection(tab.id)}
                     className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
                       isActive
                         ? 'bg-[#102344] text-white font-bold shadow-xs'
@@ -779,6 +922,9 @@ export const AdminPanel: React.FC = () => {
           </div>
 
           {/* 3. Section Manager Views */}
+          {ISSN_CMS_MODES.has(cmsActiveSection) && (
+            <AdminIssnPublisherSeoManager mode={cmsActiveSection as IssnCmsMode} />
+          )}
           {cmsActiveSection === 'home' && <AdminHomepageManager />}
           {cmsActiveSection === 'about' && <AdminAboutManager />}
           {cmsActiveSection === 'aims' && <AdminAimsManager />}
@@ -795,23 +941,13 @@ export const AdminPanel: React.FC = () => {
       {/* SUBTAB: Discipline & Subject Track Management */}
       {adminActiveSubTab === 'disciplines-tracks' && <AdminDisciplineTrackManagement />}
 
-      {/* SUBTAB: Editorial Board */}
-      {adminActiveSubTab === 'board' && (
+      {/* SUBTAB: Editorial Board (Unified; legacy 'advisory' route also resolves here) */}
+      {(adminActiveSubTab === 'board' || adminActiveSubTab === 'advisory') && (
         <AdminEditorialBoard
           editorialBoard={editorialBoard}
           addEditorialMember={addEditorialMember}
           updateEditorialMember={updateEditorialMember}
           deleteEditorialMember={deleteEditorialMember}
-        />
-      )}
-
-      {/* SUBTAB: Advisory Board */}
-      {adminActiveSubTab === 'advisory' && (
-        <AdminAdvisoryBoard
-          advisoryBoard={advisoryBoard}
-          addAdvisoryMember={addAdvisoryMember}
-          updateAdvisoryMember={updateAdvisoryMember}
-          deleteAdvisoryMember={deleteAdvisoryMember}
         />
       )}
 
@@ -859,8 +995,8 @@ export const AdminPanel: React.FC = () => {
             {[
               {
                 id: 'cover_page',
-                label: 'Journal Cover Page (Vol. 7, No. 1)',
-                fallbackFile: 'CHSSH_Volume_7_Cover.pdf'
+                label: 'Journal Cover Page (Vol. 1, Issue 1)',
+                fallbackFile: 'CHSSH_Volume_1_Cover.pdf'
               },
               {
                 id: 'content_page',
@@ -1157,22 +1293,41 @@ export const AdminPanel: React.FC = () => {
                             />
                           </label>
 
-                          {/* Remove Uploaded File Button */}
+                          {/* Remove Uploaded File Button (Inline confirmation, no browser dialog) */}
                           {currentAsset?.isUploaded && (
-                            <button
-                              type="button"
-                              disabled={Boolean(uploadingSlotId)}
-                              onClick={() => {
-                                if (window.confirm(`Remove uploaded file for "${item.label}"?`)) {
-                                  deleteJournalAsset(item.id);
-                                }
-                              }}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-stone-800 text-slate-500 hover:text-red-600 dark:hover:text-red-400 hover:bg-slate-100 dark:hover:bg-stone-800 text-xs cursor-pointer transition disabled:opacity-40"
-                              title="Remove uploaded document file"
-                            >
-                              <Trash2 className="w-3 h-3 text-red-500" />
-                              <span>Remove</span>
-                            </button>
+                            confirmRemoveSlot === item.id ? (
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={Boolean(uploadingSlotId)}
+                                  onClick={() => {
+                                    deleteJournalAsset(item.id);
+                                    setConfirmRemoveSlot(null);
+                                  }}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold cursor-pointer transition"
+                                >
+                                  <span>Confirm Remove</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmRemoveSlot(null)}
+                                  className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-slate-200 dark:border-stone-700 text-slate-600 dark:text-slate-300 text-xs cursor-pointer"
+                                >
+                                  <span>Cancel</span>
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={Boolean(uploadingSlotId)}
+                                onClick={() => setConfirmRemoveSlot(item.id)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-stone-800 text-slate-500 hover:text-red-600 dark:hover:text-red-400 hover:bg-slate-100 dark:hover:bg-stone-800 text-xs cursor-pointer transition disabled:opacity-40"
+                                title="Remove uploaded document file"
+                              >
+                                <Trash2 className="w-3 h-3 text-red-500" />
+                                <span>Remove</span>
+                              </button>
+                            )
                           )}
                         </div>
                       )}

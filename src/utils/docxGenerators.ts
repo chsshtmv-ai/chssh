@@ -134,19 +134,19 @@ export async function getOrGenerateValidDocument(
 
     if (asset.id === 'cover_page' || asset.id.includes('cover')) {
       pdfDataUrl = generateCoverPagePdf(content);
-      pdfFileName = `${content.journal_short_name}_Vol7_Issue1_Cover_Page.pdf`;
+      pdfFileName = `${content.journal_short_name}_Vol1_Issue1_Cover_Page.pdf`;
     } else if (asset.id === 'author_template' || asset.id.includes('template')) {
       pdfDataUrl = generateManuscriptTemplatePdf(content);
       pdfFileName = `${content.journal_short_name}_Official_Manuscript_Template_2026.pdf`;
     } else if (asset.id === 'content_page' || asset.id.includes('content') || asset.id.includes('toc')) {
       pdfDataUrl = generateTableOfContentsPdf(content, articles);
-      pdfFileName = `${content.journal_short_name}_Vol7_Issue1_Table_of_Contents.pdf`;
+      pdfFileName = `${content.journal_short_name}_Vol1_Issue1_Table_of_Contents.pdf`;
     } else if (asset.id === 'certificate_template' || asset.id.includes('certificate')) {
       pdfDataUrl = generatePublicationCertificatePdf({}, content);
       pdfFileName = `${content.journal_short_name}_Publication_Certificate_Master.pdf`;
     } else if (asset.id === 'plagiarism_declaration' || asset.id.includes('plagiarism')) {
       pdfDataUrl = generatePlagiarismDeclarationPdf(content);
-      pdfFileName = `${content.journal_short_name}_COPE_Plagiarism_Declaration_Form.pdf`;
+      pdfFileName = `${content.journal_short_name}_Originality_Plagiarism_Declaration_Form.pdf`;
     } else {
       pdfDataUrl = generateCustomDocumentPdf(asset.title || 'Editorial Document', asset.description || '', content);
       pdfFileName = `${baseName}.pdf`;
@@ -171,13 +171,13 @@ export async function getOrGenerateValidDocument(
       standardFileName = `${content.journal_short_name}_Official_Manuscript_Template_2026.docx`;
     } else if (asset.id === 'plagiarism_declaration' || asset.id.includes('plagiarism')) {
       freshDocxDataUrl = await generatePlagiarismDeclarationDocx(content);
-      standardFileName = `${content.journal_short_name}_COPE_Plagiarism_Declaration_Form.docx`;
+      standardFileName = `${content.journal_short_name}_Originality_Plagiarism_Declaration_Form.docx`;
     } else if (asset.id === 'content_page' || asset.id.includes('content') || asset.id.includes('toc')) {
       freshDocxDataUrl = await generateTableOfContentsDocx(content, articles);
-      standardFileName = `${content.journal_short_name}_Vol7_Issue1_Table_of_Contents.docx`;
+      standardFileName = `${content.journal_short_name}_Vol1_Issue1_Table_of_Contents.docx`;
     } else if (asset.id === 'cover_page' || asset.id.includes('cover')) {
       freshDocxDataUrl = await generateCoverPageDocx(content);
-      standardFileName = `${content.journal_short_name}_Vol7_Issue1_Cover_Page.docx`;
+      standardFileName = `${content.journal_short_name}_Vol1_Issue1_Cover_Page.docx`;
     } else if (asset.id === 'certificate_template' || asset.id.includes('certificate')) {
       freshDocxDataUrl = await generatePublicationCertificateDocx(content);
       standardFileName = `${content.journal_short_name}_Publication_Certificate_Master.docx`;
@@ -770,9 +770,9 @@ export async function generatePlagiarismDeclarationDocx(content: JournalContent)
           }),
           new Paragraph({
             children: [
-              new TextRun({ text: '2. Similarity Threshold: ', bold: true }),
+              new TextRun({ text: '2. Similarity Standard: ', bold: true }),
               new TextRun({
-                text: 'The manuscript complies with the journal benchmark evaluated via Crossref iThenticate / Turnitin with overall text similarity not exceeding 15% (excluding references and formulas).'
+                text: 'The manuscript complies with the journal originality and plagiarism standards with overall text similarity within acceptable academic limits (excluding references and quoted material).'
               })
             ]
           }),
@@ -907,7 +907,7 @@ export async function generateTableOfContentsDocx(content: JournalContent, artic
 
   const doc = new Document({
     creator: content.journal_name,
-    title: `${content.journal_short_name} Volume 7 Issue 1 Table of Contents`,
+    title: `${content.journal_short_name} Volume 1 Issue 1 Table of Contents`,
     styles: {
       default: {
         document: {
@@ -937,7 +937,7 @@ export async function generateTableOfContentsDocx(content: JournalContent, artic
             alignment: AlignmentType.CENTER,
             children: [
               new TextRun({
-                text: `VOLUME 7   ISSUE 1   2026 | ISSN (Online): ${content.issn_online}`,
+                text: `VOLUME 1  •  ISSUE 1  •  2026 | ISSN (Online): ${content.issn_online}`,
                 bold: true,
                 size: 20,
                 color: 'B45309'
@@ -1045,7 +1045,7 @@ export async function generateTableOfContentsDocx(content: JournalContent, artic
 export async function generateCoverPageDocx(content: JournalContent): Promise<string> {
   const doc = new Document({
     creator: content.journal_name,
-    title: `${content.journal_short_name} Volume 7 Issue 1 Cover Page`,
+    title: `${content.journal_short_name} Volume 1 Issue 1 Cover Page`,
     sections: [
       {
         properties: {
@@ -1105,7 +1105,7 @@ export async function generateCoverPageDocx(content: JournalContent): Promise<st
                         alignment: AlignmentType.CENTER,
                         children: [
                           new TextRun({
-                            text: 'VOLUME 7   ISSUE 1   2026',
+                            text: 'VOLUME 1  •  ISSUE 1  •  2026',
                             bold: true,
                             size: 30,
                             color: '0F172A'
@@ -1117,7 +1117,7 @@ export async function generateCoverPageDocx(content: JournalContent): Promise<st
                         spacing: { before: 80 },
                         children: [
                           new TextRun({
-                            text: 'Thematic Issue: Epistemic Horizons & Algorithmic Culture in Contemporary Societies',
+                            text: 'Peer-Reviewed Open-Access Online Issue in Social Sciences and Humanities',
                             italics: true,
                             size: 22,
                             color: '475569'
@@ -1135,7 +1135,7 @@ export async function generateCoverPageDocx(content: JournalContent): Promise<st
             alignment: AlignmentType.CENTER,
             children: [
               new TextRun({
-                text: `Publisher: ${content.publisher}   Gold Open Access (CC BY 4.0)`,
+                text: `Publisher: ${content.publisher}  •  Open Access Online Publication`,
                 size: 20,
                 color: '64748B'
               })

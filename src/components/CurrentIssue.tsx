@@ -42,9 +42,12 @@ export const CurrentIssue: React.FC<CurrentIssueProps> = ({ previewConfig }) => 
     fetchActivePdf,
     activePdf,
     isAdmin,
-    currentIssueConfig
+    currentIssueConfig,
+    activeContent,
+    content
   } = useJournal();
 
+  const siteContent = activeContent || content;
   const [filterQuery, setFilterQuery] = useState('');
   const [expandedAbstracts, setExpandedAbstracts] = useState<Record<string, boolean>>({});
 
@@ -61,20 +64,42 @@ export const CurrentIssue: React.FC<CurrentIssueProps> = ({ previewConfig }) => 
   // Effective layout & content configuration
   const config: CurrentIssuePageConfig = useMemo(() => {
     const base = previewConfig || currentIssueConfig || defaultCurrentIssueConfig;
+    const mergedHeader = { ...defaultCurrentIssueConfig.header, ...(base.header || {}) };
+    const normalizedFullName =
+      !mergedHeader.fullName || /contemporary horizons/i.test(mergedHeader.fullName)
+        ? siteContent.journal_name || 'CHSSH : CONTEMPORARY HORIZON OF SOCIAL SCIENCE AND HUMANITIES'
+        : mergedHeader.fullName;
+    const normalizedIssnOnline =
+      !mergedHeader.issnOnline || mergedHeader.issnOnline === '3048-9741' || /^0{4}/.test(mergedHeader.issnOnline.trim())
+        ? siteContent.issn_online || 'Applied for'
+        : mergedHeader.issnOnline;
+    const normalizedIssnPrint =
+      !mergedHeader.issnPrint || mergedHeader.issnPrint === '3048-9733' || /^yet to assign$/i.test(mergedHeader.issnPrint.trim())
+        ? siteContent.issn_print || 'Not applicable (Online-only)'
+        : mergedHeader.issnPrint;
+    const mergedFooter = { ...defaultCurrentIssueConfig.footer, ...(base.footer || {}) };
+    if (mergedFooter.message && /contemporary horizons/i.test(mergedFooter.message)) {
+      mergedFooter.message = defaultCurrentIssueConfig.footer.message;
+    }
     return {
       ...defaultCurrentIssueConfig,
       ...base,
-      header: { ...defaultCurrentIssueConfig.header, ...(base.header || {}) },
+      header: {
+        ...mergedHeader,
+        fullName: normalizedFullName,
+        issnOnline: normalizedIssnOnline,
+        issnPrint: normalizedIssnPrint
+      },
       downloads: { ...defaultCurrentIssueConfig.downloads, ...(base.downloads || {}) },
       tableDesign: {
         ...defaultCurrentIssueConfig.tableDesign,
         ...(base.tableDesign || {}),
         columns: base.tableDesign?.columns || defaultCurrentIssueConfig.tableDesign.columns
       },
-      footer: { ...defaultCurrentIssueConfig.footer, ...(base.footer || {}) },
+      footer: mergedFooter,
       pageAppearance: { ...defaultCurrentIssueConfig.pageAppearance, ...(base.pageAppearance || {}) }
     };
-  }, [previewConfig, currentIssueConfig]);
+  }, [previewConfig, currentIssueConfig, siteContent.journal_name, siteContent.issn_online, siteContent.issn_print]);
 
   // Dynamically resolve Current Issue from published issues in Firestore
   const currentIssueRecord = useMemo(() => {
@@ -247,16 +272,16 @@ export const CurrentIssue: React.FC<CurrentIssueProps> = ({ previewConfig }) => 
               </span>
             </div>
 
-            <h1 className="font-serif text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-slate-900 dark:text-slate-100 leading-tight">
-              {config.header.fullName || 'Contemporary Horizons in Social Sciences and Humanities'}
+            <h1 className="font-serif text-xl sm:text-2xl lg:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-100 leading-tight">
+              {config.header.fullName || 'CHSSH : CONTEMPORARY HORIZON OF SOCIAL SCIENCE AND HUMANITIES'}
             </h1>
 
             <div className="flex flex-wrap items-center gap-3 pt-1 justify-center sm:justify-start text-xs font-mono text-slate-600 dark:text-slate-400">
               <span className="bg-stone-100 dark:bg-stone-800 px-2.5 py-1 rounded-md border border-stone-200 dark:border-stone-700">
-                ISSN: <strong className="text-slate-900 dark:text-slate-100">{config.header.issnOnline || '3048-9741'}</strong> (Online)
+                ISSN (Online): <strong className="text-slate-900 dark:text-slate-100">{config.header.issnOnline || 'Applied for'}</strong>
               </span>
               <span className="bg-stone-100 dark:bg-stone-800 px-2.5 py-1 rounded-md border border-stone-200 dark:border-stone-700">
-                ISSN: <strong className="text-slate-900 dark:text-slate-100">{config.header.issnPrint || '3048-9733'}</strong> (Print)
+                ISSN (Print): <strong className="text-slate-900 dark:text-slate-100">{config.header.issnPrint || 'Not applicable (Online-only)'}</strong>
               </span>
             </div>
           </div>

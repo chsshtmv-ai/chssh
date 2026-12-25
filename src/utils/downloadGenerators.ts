@@ -176,10 +176,10 @@ export function generatePublicationCertificatePrintHtml(
   templateAsset?: { fileDataUrl?: string; fileUrl?: string; fileType?: string }
 ): string {
   const today = certData.date || new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
-  const vol = certData.volume || 'Volume 7';
+  const vol = certData.volume || 'Volume 1';
   const iss = certData.issue || 'Issue 1';
-  const doi = certData.doi || `${content.doi_prefix}.2026.${certData.trackingId.replace(/[^0-9]/g, '') || '0104'}`;
-  const editorSignature = content.editor_in_chief_name || 'Dr. Elizabeth Vance, Ph.D.';
+  const doi = certData.doi || '';
+  const editorSignature = content.editor_in_chief_name || 'Dr. Srimanta Mahapatra';
 
   const hasUploadedBackground = templateAsset?.fileDataUrl && (
     templateAsset.fileType?.includes('image') || 

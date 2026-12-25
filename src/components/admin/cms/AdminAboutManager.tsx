@@ -189,16 +189,45 @@ export const AdminAboutManager: React.FC = () => {
           <h3>Journal Identifiers &amp; Masthead Facts</h3>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-stone-700 dark:text-stone-300">
               ISSN (Online)
             </label>
             <input
               type="text"
-              value={draftContent.issn || ''}
-              onChange={(e) => updateDraftContentText('issn', e.target.value)}
+              value={draftContent.issn_online || ''}
+              onChange={(e) => {
+                updateDraftContentText('issn_online', e.target.value);
+                updateDraftContentText('issn', e.target.value);
+              }}
+              placeholder="Applied for"
               className="w-full px-3 py-2 text-xs rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-850 text-stone-900 dark:text-stone-100 font-mono"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-stone-700 dark:text-stone-300">
+              ISSN (Print)
+            </label>
+            <input
+              type="text"
+              value={draftContent.issn_print || ''}
+              onChange={(e) => updateDraftContentText('issn_print', e.target.value)}
+              placeholder="Not applicable (Online-only)"
+              className="w-full px-3 py-2 text-xs rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-850 text-stone-900 dark:text-stone-100 font-mono"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-xs font-semibold text-stone-700 dark:text-stone-300">
+              Starting Year
+            </label>
+            <input
+              type="text"
+              value={draftContent.journal_starting_year || '2026'}
+              onChange={(e) => updateDraftContentText('journal_starting_year', e.target.value)}
+              className="w-full px-3 py-2 text-xs rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-850 text-stone-900 dark:text-stone-100"
             />
           </div>
 
@@ -216,12 +245,15 @@ export const AdminAboutManager: React.FC = () => {
 
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-stone-700 dark:text-stone-300">
-              Publisher / Press
+              Publisher
             </label>
             <input
               type="text"
-              value={draftContent.publisher || ''}
-              onChange={(e) => updateDraftContentText('publisher', e.target.value)}
+              value={draftContent.publisher_name || draftContent.publisher || ''}
+              onChange={(e) => {
+                updateDraftContentText('publisher_name', e.target.value);
+                updateDraftContentText('publisher', e.target.value);
+              }}
               className="w-full px-3 py-2 text-xs rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-850 text-stone-900 dark:text-stone-100"
             />
           </div>

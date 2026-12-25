@@ -101,6 +101,7 @@ export interface Article {
   pageStart?: string;
   pageEnd?: string;
   citation?: string;
+  fullText?: string;
 }
 
 export interface JournalVolume {
@@ -146,11 +147,23 @@ export interface EditorialMember {
   id: string;
   name: string;
   role: string;
+  designation?: string;
+  department?: string;
   affiliation: string;
+  institutionalAddress?: string;
   country: string;
   expertise: string;
   email?: string;
+  profileUrl?: string;
   imageUrl?: string;
+  orcid?: string;
+  bio?: string;
+  isInternational?: boolean;
+  order?: number;
+  isActive?: boolean;
+  isPublished?: boolean;
+  consentObtained?: boolean;
+  updatedAt?: string;
 }
 
 export type AdvisoryCategory = 'international' | 'scientific' | 'honorary' | 'policy';
@@ -173,15 +186,22 @@ export interface AdvisoryBoardMember {
   id: string;
   name: string;
   role: string;
+  designation?: string;
+  department?: string;
   affiliation: string;
+  institutionalAddress?: string;
   country: string;
   expertise: string;
   email?: string;
+  profileUrl?: string;
   imageUrl?: string;
   orcid?: string;
   bio?: string;
   category?: AdvisoryCategory;
+  isInternational?: boolean;
   order?: number;
+  isActive?: boolean;
+  isPublished?: boolean;
 }
 
 export type ReviewerStatus = 'pending' | 'accepted' | 'rejected';
@@ -204,10 +224,10 @@ export interface Reviewer {
   imageUrl?: string;
 }
 
-export type JournalAssetCategory = 'cover' | 'content_page' | 'template' | 'certificate' | 'plagiarism' | 'document' | 'logo';
+export type JournalAssetCategory = 'cover' | 'content_page' | 'template' | 'certificate' | 'plagiarism' | 'document' | 'logo' | 'publisher_consent';
 
 export interface JournalUploadedAsset {
-  id: 'cover_page' | 'content_page' | 'author_template' | 'certificate_template' | 'plagiarism_declaration' | 'journal_logo' | string;
+  id: 'cover_page' | 'content_page' | 'author_template' | 'certificate_template' | 'plagiarism_declaration' | 'journal_logo' | 'publisher_consent' | string;
   title: string;
   description: string;
   category: JournalAssetCategory;
@@ -222,8 +242,11 @@ export interface JournalUploadedAsset {
   chunkPrefix?: string; // Chunk document prefix in database
   storageType?: 'firebase_storage' | 'firestore_cloud' | 'local';
   status?: 'active' | 'archived' | 'inactive';
+  order?: number;
+  isPublished?: boolean;
   uploadedAt: string;
   uploadedBy?: string;
+  updatedAt?: string;
   version?: string;
   volumeInfo?: string;
   isUploaded?: boolean;
@@ -519,6 +542,87 @@ export interface JournalContent {
   footer_contact_heading?: string;
   footer_indexing_heading?: string;
   footer_disclaimer?: string;
+
+  // ISSN India Compliance: Journal & Publisher Information
+  starting_year?: string;
+  publication_language?: string;
+  publication_format?: string;
+  subject_area?: string;
+  journal_website_url?: string;
+  publisher_name?: string;
+  publisher_organisation?: string;
+  publisher_designation?: string;
+  publisher_address?: string;
+  publisher_email?: string;
+  publisher_phone?: string;
+  publisher_logo_url?: string;
+  publisher_consent_url?: string;
+  publisher_consent_filename?: string;
+  publisher_consent_approved?: string;
+
+  // ISSN India Compliance: 13-Point Author Guidelines
+  guidelines_s1_title?: string;
+  guidelines_s1_text?: string;
+  guidelines_s2_title?: string;
+  guidelines_s2_text?: string;
+  guidelines_s3_title?: string;
+  guidelines_s3_text?: string;
+  guidelines_s4_title?: string;
+  guidelines_s4_text?: string;
+  guidelines_s5_title?: string;
+  guidelines_s5_text?: string;
+  guidelines_s6_title?: string;
+  guidelines_s6_text?: string;
+  guidelines_s7_title?: string;
+  guidelines_s7_text?: string;
+  guidelines_s8_title?: string;
+  guidelines_s8_text?: string;
+  guidelines_s9_title?: string;
+  guidelines_s9_text?: string;
+  guidelines_s10_title?: string;
+  guidelines_s10_text?: string;
+  guidelines_s11_title?: string;
+  guidelines_s11_text?: string;
+  guidelines_s12_title?: string;
+  guidelines_s12_text?: string;
+  guidelines_s13_title?: string;
+  guidelines_s13_text?: string;
+
+  // Manuscript Submission Details
+  submission_email?: string;
+  submission_file_formats?: string;
+  submission_prep_requirements?: string;
+  submission_author_info?: string;
+  submission_procedure?: string;
+  submission_editorial_contact?: string;
+
+  // Publication Policy Extended
+  policy_peer_review_text?: string;
+  policy_copyright_text?: string;
+  policy_open_access_text?: string;
+
+  // Article PDF Template Settings (for future publications)
+  pdf_header_text?: string;
+  pdf_footer_text?: string;
+  pdf_license_line?: string;
+
+  // SEO & Metadata Settings
+  seo_title?: string;
+  seo_description?: string;
+  seo_keywords?: string;
+  seo_og_title?: string;
+  seo_og_description?: string;
+  seo_og_image?: string;
+
+  // Navigation & Footer Customization
+  nav_items_json?: string;
+  footer_useful_links_json?: string;
+  footer_social_links_json?: string;
+  home_section_order?: string;
+
+  // Audit Metadata
+  updated_at?: string;
+  updated_by?: string;
 }
 
 export interface CmsRevision {

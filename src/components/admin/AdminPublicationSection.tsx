@@ -390,7 +390,7 @@ export const AdminPublicationSection: React.FC<AdminPublicationSectionProps> = (
         return {
           id: `auth_${Date.now()}_${idx}`,
           name: cleanName || 'Author',
-          affiliation: formAffiliation.trim() || 'Contemporary Horizons Research Network',
+          affiliation: formAffiliation.trim() || 'Institutional Affiliation',
           email: idx === 0 ? formAuthorEmail.trim() : '',
           country: 'India',
           isCorresponding: idx === 0
@@ -413,13 +413,13 @@ export const AdminPublicationSection: React.FC<AdminPublicationSectionProps> = (
         disciplineName: formDisciplineName || undefined,
         trackId: formTrackId || undefined,
         track: formTrack,
-        volume: Number(formVolume) || 7,
+        volume: Number(formVolume) || 1,
         issue: Number(formIssue) || 1,
         year: Number(formYear) || 2026,
         pages: formPages.trim() || '1–24',
         doi: cleanDoi,
         publishedDate: formPublicationDate,
-        abstract: formAbstract.trim() || 'Scholarly research paper published in Contemporary Horizons in Social Sciences and Humanities.',
+        abstract: formAbstract.trim() || 'Scholarly research paper published in CHSSH : CONTEMPORARY HORIZON OF SOCIAL SCIENCE AND HUMANITIES.',
         certificateUrl: formCertificateUrl.trim() || undefined
       };
 

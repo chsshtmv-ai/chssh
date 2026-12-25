@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { JournalProvider, useJournal } from './context/JournalContext';
 import { Header } from './components/Header';
 import { Footer } from './components/Footer';
@@ -12,7 +12,6 @@ import { Archive } from './components/Archive';
 import { AimsAndScope } from './components/AimsAndScope';
 import { AuthorGuidelines } from './components/AuthorGuidelines';
 import { EditorialBoardView } from './components/EditorialBoardView';
-import { AdvisoryBoardView } from './components/AdvisoryBoardView';
 import { ReviewersView } from './components/ReviewersView';
 import { SubmitManuscript } from './components/SubmitManuscript';
 import { TrackSubmission } from './components/TrackSubmission';
@@ -23,9 +22,28 @@ import { AboutJournalView } from './components/AboutJournalView';
 import { ContactView } from './components/ContactView';
 import { CmsPreviewBar } from './components/CmsPreviewBar';
 
+const PAGE_TITLES: Record<string, string> = {
+  home: '',
+  about: 'About the Journal',
+  current: 'Current Issue',
+  archive: 'Archives',
+  aims: 'Aims & Scope',
+  guidelines: 'Author Guidelines',
+  editorial: 'Editorial Board',
+  reviewers: 'Reviewers',
+  submit: 'Submit Manuscript',
+  track: 'Track Submission',
+  downloads: 'Downloads',
+  contact: 'Contact',
+  'author-dashboard': 'Author Dashboard',
+  admin: 'Admin Panel'
+};
+
 function JournalApp() {
   const {
     activeTab,
+    activeContent,
+    content,
     selectedArticleForView,
     setSelectedArticleForView,
     isAuthorAuthModalOpen,
@@ -33,8 +51,42 @@ function JournalApp() {
     authorAuthPromptMessage
   } = useJournal();
 
+  const currentContent = activeContent || content;
   const [isAdminModalOpen, setIsAdminModalOpen] = useState(false);
   const [adminModalMode, setAdminModalMode] = useState<'login' | 'retrieve'>('login');
+
+  // Dynamic SEO synchronization from Admin Panel SEO Settings & Official Journal Title
+  useEffect(() => {
+    const baseTitle =
+      currentContent.seo_title ||
+      currentContent.journal_name ||
+      'CHSSH : CONTEMPORARY HORIZON OF SOCIAL SCIENCE AND HUMANITIES';
+    const sectionPrefix = PAGE_TITLES[activeTab];
+    document.title = sectionPrefix ? `${sectionPrefix} | ${baseTitle}` : baseTitle;
+
+    const setMeta = (selector: string, attr: string, value?: string) => {
+      if (!value) return;
+      const el = document.querySelector(selector);
+      if (el) el.setAttribute(attr, value);
+    };
+
+    setMeta('meta[name="description"]', 'content', currentContent.seo_description);
+    setMeta('meta[name="keywords"]', 'content', currentContent.seo_keywords);
+    setMeta('meta[property="og:title"]', 'content', currentContent.seo_og_title || baseTitle);
+    setMeta('meta[property="og:description"]', 'content', currentContent.seo_og_description || currentContent.seo_description);
+    setMeta('meta[property="og:image"]', 'content', currentContent.seo_og_image);
+    setMeta('meta[name="twitter:title"]', 'content', currentContent.seo_og_title || baseTitle);
+    setMeta('meta[name="twitter:description"]', 'content', currentContent.seo_og_description || currentContent.seo_description);
+  }, [
+    activeTab,
+    currentContent.seo_title,
+    currentContent.journal_name,
+    currentContent.seo_description,
+    currentContent.seo_keywords,
+    currentContent.seo_og_title,
+    currentContent.seo_og_description,
+    currentContent.seo_og_image
+  ]);
 
   const renderActiveTabContent = () => {
     switch (activeTab) {
@@ -51,9 +103,8 @@ function JournalApp() {
       case 'guidelines':
         return <AuthorGuidelines />;
       case 'editorial':
-        return <EditorialBoardView />;
       case 'advisory':
-        return <AdvisoryBoardView />;
+        return <EditorialBoardView />;
       case 'reviewers':
         return <ReviewersView />;
       case 'submit':

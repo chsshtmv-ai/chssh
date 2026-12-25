@@ -379,62 +379,189 @@ export const KEY_ALIASES: Record<string, string[]> = {
   nav_track_submission: ['nav_track']
 };
 
+function normalizeLegacyJournalTitle(text?: string): string | undefined {
+  if (!text) return text;
+  const exactTitle = 'CHSSH : CONTEMPORARY HORIZON OF SOCIAL SCIENCE AND HUMANITIES';
+  return text
+    .replace(/Contemporary Horizons in Social Sciences and Humanities\s*\(CHSSH\)/gi, exactTitle)
+    .replace(/Contemporary Horizons in Social Sciences &\s*Humanities\s*\(CHSSH\)/gi, exactTitle)
+    .replace(/Contemporary Horizons in Social Sciences and Humanities/gi, exactTitle)
+    .replace(/Contemporary Horizons in Social Sciences &\s*Humanities/gi, exactTitle);
+}
+
 function sanitizeContent(parsed: Partial<JournalContent>): JournalContent {
   const result: JournalContent = { ...initialJournalContent, ...parsed };
+  const exactTitle = 'CHSSH : CONTEMPORARY HORIZON OF SOCIAL SCIENCE AND HUMANITIES';
+
+  // Normalize exact journal title across masthead, hero, about, announcements, footer, and SEO
+  const titleKeys: (keyof JournalContent)[] = [
+    'journal_name',
+    'hero_title',
+    'top_announcement_bar_text',
+    'header_top_announcement',
+    'about_title',
+    'about_description',
+    'aims_p1',
+    'archive_description',
+    'submit_description',
+    'submit_success_msg',
+    'footer_copyright',
+    'footer_description',
+    'footer_disclaimer',
+    'seo_title',
+    'seo_og_title',
+    'pdf_header_text',
+    'pdf_footer_text'
+  ];
+  for (const key of titleKeys) {
+    const val = result[key];
+    if (typeof val === 'string' && val.trim()) {
+      result[key] = normalizeLegacyJournalTitle(val);
+    }
+  }
+
+  // Ensure exact official title if journal_name or hero_title still uses old phrasing
   if (
-    !result.editor_in_chief_title ||
-    result.editor_in_chief_title.includes("Edinburgh") ||
-    result.editor_in_chief_title.includes("Chair of Social Policy")
+    !result.journal_name ||
+    /contemporary horizons/i.test(result.journal_name)
   ) {
-    result.editor_in_chief_title = "Assistant Professor, Tamralipta Mahavidyalaya, Vidyasagar University";
+    result.journal_name = exactTitle;
   }
   if (
-    !result.editor_in_chief_affiliation ||
-    result.editor_in_chief_affiliation.includes("Edinburgh") ||
-    result.editor_in_chief_affiliation.includes("Chair of Social Policy")
+    !result.hero_title ||
+    /contemporary horizons/i.test(result.hero_title)
   ) {
-    result.editor_in_chief_affiliation = "Tamralipta Mahavidyalaya, Vidyasagar University";
-  }
-  if (
-    !result.editor_in_chief_name ||
-    result.editor_in_chief_name.includes("Elizabeth Vance")
-  ) {
-    result.editor_in_chief_name = "Dr. Ajay Babu";
+    result.hero_title = exactTitle;
   }
   if (
     !result.top_announcement_bar_text ||
-    result.top_announcement_bar_text.includes("Edinburgh") ||
-    result.top_announcement_bar_text.includes("Chair of Social Policy")
+    result.top_announcement_bar_text.includes('Edinburgh') ||
+    result.top_announcement_bar_text.includes('Chair of Social Policy') ||
+    /contemporary horizons/i.test(result.top_announcement_bar_text)
   ) {
-    result.top_announcement_bar_text = "Contemporary Horizons in Social Sciences and Humanities (CHSSH)";
+    result.top_announcement_bar_text = exactTitle;
   }
   if (
     !result.header_top_announcement ||
-    result.header_top_announcement.includes("Edinburgh") ||
-    result.header_top_announcement.includes("Chair of Social Policy")
+    result.header_top_announcement.includes('Edinburgh') ||
+    result.header_top_announcement.includes('Chair of Social Policy') ||
+    /contemporary horizons/i.test(result.header_top_announcement)
   ) {
-    result.header_top_announcement = "Contemporary Horizons in Social Sciences and Humanities (CHSSH)";
+    result.header_top_announcement = exactTitle;
+  }
+
+  // Normalize placeholder / dummy ISSN values without overwriting a genuine allotted ISSN (e.g. XXXX-XXXX)
+  const rawIssnOnline = (result.issn_online || '').trim();
+  if (!rawIssnOnline || /^0{4}(-\d{4})?$/.test(rawIssnOnline) || rawIssnOnline === '3048-9741' || rawIssnOnline === '2583-942X') {
+    result.issn_online = 'Applied for';
+  }
+  const rawIssnPrint = (result.issn_print || '').trim();
+  if (
+    !rawIssnPrint ||
+    /^yet to assign$/i.test(rawIssnPrint) ||
+    rawIssnPrint === '3048-9733' ||
+    rawIssnPrint === '2583-9411'
+  ) {
+    result.issn_print = 'Not applicable (Online-only)';
+  }
+
+  // Strip unverified template publisher / fake impact factor / unverified indexing claims from legacy Firestore seed
+  if (result.publisher && /Horizon Scholarly/i.test(result.publisher)) {
+    result.publisher = result.publisher_organisation || result.publisher_name || initialJournalContent.publisher;
+  }
+  if (result.stat_impact_factor === '2.84' || (result.stat_impact_title && /Clarivate|Impact Score/i.test(result.stat_impact_title))) {
+    result.stat_impact_factor = initialJournalContent.stat_impact_factor;
+    result.stat_impact_title = initialJournalContent.stat_impact_title;
+    result.stat_impact_desc = initialJournalContent.stat_impact_desc;
+    result.stat_impact_badge = initialJournalContent.stat_impact_badge;
+  }
+  if (result.stat_acceptance_rate === '24.5%') {
+    result.stat_acceptance_rate = initialJournalContent.stat_acceptance_rate;
+    result.stat_acceptance_title = initialJournalContent.stat_acceptance_title;
+    result.stat_acceptance_desc = initialJournalContent.stat_acceptance_desc;
+    result.stat_acceptance_badge = initialJournalContent.stat_acceptance_badge;
+  }
+  if (result.stat_review_time === '28 Days') {
+    result.stat_review_time = initialJournalContent.stat_review_time;
+    result.stat_review_title = initialJournalContent.stat_review_title;
+    result.stat_review_desc = initialJournalContent.stat_review_desc;
+    result.stat_review_badge = initialJournalContent.stat_review_badge;
+  }
+  if (result.hero_eyebrow && /Crossref Member/i.test(result.hero_eyebrow)) {
+    result.hero_eyebrow = initialJournalContent.hero_eyebrow;
+  }
+  if (result.indexing_partners && /Scopus Evaluation Candidate|Portico Digital Archive|DOAJ/i.test(result.indexing_partners)) {
+    result.indexing_partners = '';
+    result.show_indexing_partners = 'false';
+  }
+  if (result.about_policies_text && /Portico|Crossref/i.test(result.about_policies_text)) {
+    result.about_policies_text = initialJournalContent.about_policies_text;
+  }
+  if (result.about_indexing_summary && /Crossref|DOAJ|PKP/i.test(result.about_indexing_summary)) {
+    result.about_indexing_summary = '';
+  }
+  if (result.guidelines_ethics_text && /Crossref Similarity Check|iThenticate/i.test(result.guidelines_ethics_text)) {
+    result.guidelines_ethics_text = initialJournalContent.guidelines_ethics_text;
+  }
+  if (result.ethics_plagiarism_text && /Crossref Similarity Check|iThenticate/i.test(result.ethics_plagiarism_text)) {
+    result.ethics_plagiarism_text = initialJournalContent.ethics_plagiarism_text;
+  }
+
+  // Remove the word "Advisory" from any legacy board headings
+  if (result.board_title && /advisory/i.test(result.board_title)) {
+    result.board_title = 'Editorial Board';
+  }
+  if (result.editorial_title && /advisory/i.test(result.editorial_title)) {
+    result.editorial_title = 'Editorial Board';
+  }
+
+  // Preserve verified Editor-in-Chief and Tamralipta Mahavidyalaya office defaults
+  if (
+    !result.editor_in_chief_title ||
+    result.editor_in_chief_title.includes('Edinburgh') ||
+    result.editor_in_chief_title.includes('Chair of Social Policy')
+  ) {
+    result.editor_in_chief_title = 'Assistant Professor, Tamralipta Mahavidyalaya, Vidyasagar University';
+  }
+  if (
+    !result.editor_in_chief_affiliation ||
+    result.editor_in_chief_affiliation.includes('Edinburgh') ||
+    result.editor_in_chief_affiliation.includes('Chair of Social Policy')
+  ) {
+    result.editor_in_chief_affiliation = 'Tamralipta Mahavidyalaya, Vidyasagar University';
+  }
+  if (
+    !result.editor_in_chief_name ||
+    result.editor_in_chief_name.includes('Elizabeth Vance')
+  ) {
+    result.editor_in_chief_name = 'Dr. Ajay Babu';
   }
   if (
     !result.contact_office ||
-    result.contact_office.includes("Edinburgh")
+    result.contact_office.includes('Edinburgh')
   ) {
-    result.contact_office = "Tamralipta Mahavidyalaya, Abasbari, Tamluk, Purba Medinipur, West Bengal 721636, India";
+    result.contact_office = 'Tamralipta Mahavidyalaya, Abasbari, Tamluk, Purba Medinipur, West Bengal 721636, India';
   }
-  result.show_call_for_papers = "false";
   if (
-    result.call_for_papers_title && (
-      result.call_for_papers_title.includes("Artificial Intelligence") ||
-      result.call_for_papers_title.includes("Epistemic Justice") ||
-      result.call_for_papers_title.includes("Special Issue")
-    )
+    !result.contact_email ||
+    result.contact_email.includes('contemporaryhorizons.org')
   ) {
-    result.call_for_papers_title = "";
-    result.call_for_papers_desc = "";
-    result.call_for_papers_badge = "";
-    result.call_for_papers_tag = "";
-    result.call_for_papers_deadline = "";
-    result.call_for_papers_cta = "";
+    result.contact_email = 'chsshtmv@gmail.com';
+  }
+
+  result.show_call_for_papers = 'false';
+  if (
+    result.call_for_papers_title &&
+    (result.call_for_papers_title.includes('Artificial Intelligence') ||
+      result.call_for_papers_title.includes('Epistemic Justice') ||
+      result.call_for_papers_title.includes('Special Issue'))
+  ) {
+    result.call_for_papers_title = '';
+    result.call_for_papers_desc = '';
+    result.call_for_papers_badge = '';
+    result.call_for_papers_tag = '';
+    result.call_for_papers_deadline = '';
+    result.call_for_papers_cta = '';
   }
   return result;
 }
@@ -2547,7 +2674,7 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
         id: targetId,
         trackingId,
         title: metadata?.title || fileData.publishedFileName.replace(/\.pdf$/i, ''),
-        abstract: metadata?.abstract || 'Published research paper in Contemporary Horizons in Social Sciences and Humanities.',
+        abstract: metadata?.abstract || 'Published research paper in CHSSH : CONTEMPORARY HORIZON OF SOCIAL SCIENCE AND HUMANITIES.',
         keywords: metadata?.keywords || ['Social Sciences', 'Humanities', 'Peer Reviewed'],
         track: metadata?.track || 'Sociology & Social Theory',
         trackId: metadata?.trackId,
@@ -2922,7 +3049,7 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
         id: targetId,
         trackingId,
         title: metadata?.title || 'Published Research Paper',
-        abstract: metadata?.abstract || 'Scholarly research contribution published in Contemporary Horizons in Social Sciences and Humanities.',
+        abstract: metadata?.abstract || 'Scholarly research contribution published in CHSSH : CONTEMPORARY HORIZON OF SOCIAL SCIENCE AND HUMANITIES.',
         keywords: metadata?.keywords || ['Social Sciences', 'Humanities', 'Peer Reviewed'],
         track: metadata?.track || 'Sociology & Social Theory',
         trackId: metadata?.trackId,
@@ -4565,7 +4692,7 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
         uploadedAssets,
         palette,
         exportDate: new Date().toISOString(),
-        journal: "Contemporary Horizons in Social Sciences and Humanities",
+        journal: "CHSSH : CONTEMPORARY HORIZON OF SOCIAL SCIENCE AND HUMANITIES",
         firebaseDatabaseId: firebaseConfig.firestoreDatabaseId
       },
       null,

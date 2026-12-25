@@ -31,19 +31,19 @@ export function generateCoverPagePdf(content: JournalContent): string {
   doc.setFontSize(8);
   doc.setFont('times', 'normal');
   doc.setTextColor(203, 213, 225);
-  doc.text(`ISSN (Online): ${content.issn_online || '2583-942X'}  |  ISSN (Print): ${content.issn_print || '2583-9411'}  |  DOI Prefix: ${content.doi_prefix || '10.5281/chssh'}`, pageWidth / 2, 23, { align: 'center' });
+  doc.text(`ISSN (Online): ${content.issn_online || 'Applied for'}  |  ISSN (Print): ${content.issn_print || 'Not applicable (Online-only)'}`, pageWidth / 2, 23, { align: 'center' });
 
   // Journal Main Title
   doc.setTextColor(255, 255, 255);
   doc.setFont('times', 'bold');
-  doc.setFontSize(16);
-  const titleLines = doc.splitTextToSize(content.journal_name.toUpperCase(), pageWidth - 30);
+  doc.setFontSize(14);
+  const titleLines = doc.splitTextToSize((content.journal_name || 'CHSSH : CONTEMPORARY HORIZON OF SOCIAL SCIENCE AND HUMANITIES').toUpperCase(), pageWidth - 30);
   doc.text(titleLines, pageWidth / 2, 33, { align: 'center' });
 
   doc.setFontSize(9);
   doc.setFont('times', 'italic');
   doc.setTextColor(248, 250, 252);
-  doc.text(content.journal_tagline || 'An International, Peer-Reviewed, Open-Access Journal of Critical Scholarship', pageWidth / 2, 47, { align: 'center' });
+  doc.text(content.journal_tagline || 'An International, Peer-Reviewed, Open-Access Online Journal', pageWidth / 2, 47, { align: 'center' });
 
   // Central Academic Seal Area
   doc.setDrawColor(180, 83, 9);
@@ -62,8 +62,8 @@ export function generateCoverPagePdf(content: JournalContent): string {
   doc.setFontSize(8);
   doc.setFont('times', 'normal');
   doc.setTextColor(100, 116, 139);
-  doc.text('ACADEMIC INTEGRITY', pageWidth / 2, 114, { align: 'center' });
-  doc.text('ESTD. 2019', pageWidth / 2, 119, { align: 'center' });
+  doc.text('PEER-REVIEWED JOURNAL', pageWidth / 2, 114, { align: 'center' });
+  doc.text(`STARTED ${content.journal_starting_year || '2026'}`, pageWidth / 2, 119, { align: 'center' });
 
   // Volume & Issue Banner
   doc.setFillColor(241, 245, 249);
@@ -73,29 +73,29 @@ export function generateCoverPagePdf(content: JournalContent): string {
   doc.roundedRect(25, 155, pageWidth - 50, 28, 3, 3, 'S');
 
   doc.setFont('times', 'bold');
-  doc.setFontSize(14);
+  doc.setFontSize(13);
   doc.setTextColor(15, 31, 56);
-  doc.text('VOLUME 7     ISSUE 1     JANUARY MARCH 2026', pageWidth / 2, 168, { align: 'center' });
+  doc.text('VOLUME 1   |   ISSUE 1   |   2026', pageWidth / 2, 168, { align: 'center' });
 
   doc.setFontSize(9);
   doc.setFont('times', 'normal');
   doc.setTextColor(71, 85, 105);
-  doc.text('QUARTERLY REGULAR ISSUE   PEER REVIEWED SCHOLARLY ARCHIVE', pageWidth / 2, 175, { align: 'center' });
+  doc.text(`${(content.frequency || 'Biannual').toUpperCase()}  •  PEER-REVIEWED OPEN-ACCESS ONLINE ISSUE`, pageWidth / 2, 175, { align: 'center' });
 
   // Thematic Focus
   doc.setFont('times', 'bold');
   doc.setFontSize(11);
   doc.setTextColor(15, 31, 56);
-  doc.text('Featured Scholarly Domains & Research Scope:', pageWidth / 2, 198, { align: 'center' });
+  doc.text('Core Research Scope — Social Sciences and Humanities:', pageWidth / 2, 198, { align: 'center' });
 
   doc.setFont('times', 'normal');
   doc.setFontSize(9.5);
   doc.setTextColor(51, 65, 85);
   const scopeList = [
-    '  Sociology, Anthropology & Contemporary Social Dynamics',
-    '  International Relations, Public Policy & Algorithmic Governance',
-    '  Critical Humanities, Literature, Cultural Studies & History',
-    '  Applied Social Sciences, Human Rights & Interdisciplinary Inquiries'
+    'Sociology, Anthropology, Education & Contemporary Social Dynamics',
+    'Political Science, Public Policy, Economics & Governance',
+    'History, Philosophy, Literature, Linguistics & Cultural Studies',
+    'Psychology, Gender Studies, Media, Ethics & Interdisciplinary Research'
   ];
   let scopeY = 208;
   scopeList.forEach(item => {
@@ -111,11 +111,11 @@ export function generateCoverPagePdf(content: JournalContent): string {
 
   doc.setTextColor(255, 255, 255);
   doc.setFont('times', 'normal');
-  doc.setFontSize(8.5);
-  doc.text(`Official Secretariat: ${content.editorial_office_address || 'New Delhi, India'}  |  Website: www.chssh-journal.org`, pageWidth / 2, pageHeight - 14, { align: 'center' });
+  doc.setFontSize(8);
+  doc.text(`Publisher: ${content.publisher_name || content.publisher || 'Tamralipta Mahavidyalaya'}  |  Website: https://chssh.vercel.app/`, pageWidth / 2, pageHeight - 14, { align: 'center' });
   doc.setTextColor(203, 213, 225);
   doc.setFontSize(7.5);
-  doc.text('Open Access under Creative Commons Attribution 4.0 International (CC BY 4.0)', pageWidth / 2, pageHeight - 7, { align: 'center' });
+  doc.text(content.pdf_license_line || 'Open Access Online Journal in Social Sciences and Humanities', pageWidth / 2, pageHeight - 7, { align: 'center' });
 
   return doc.output('datauristring');
 }
@@ -306,7 +306,7 @@ export function generateTableOfContentsPdf(content: JournalContent, articles: Ar
   doc.setFontSize(10);
   doc.setFont('times', 'italic');
   doc.setTextColor(71, 85, 105);
-  doc.text('Volume 7, Issue 1 (2026)     Quarterly Regular Peer-Reviewed Issue', pageWidth / 2, 42, { align: 'center' });
+  doc.text('Volume 1, Issue 1 (2026)  •  Peer-Reviewed Online Issue', pageWidth / 2, 42, { align: 'center' });
 
   // Articles Table
   let y = 52;
@@ -688,7 +688,7 @@ export function generateCustomDocumentPdf(title: string, description: string, co
   doc.setFont('times', 'italic');
   doc.setFontSize(9);
   doc.setTextColor(100, 116, 139);
-  doc.text('Official Editorial Guideline & Policy Document   Contemporary Horizons in Social Sciences & Humanities', margin, y);
+  doc.text(`Official Editorial Guideline & Policy Document  •  ${content.journal_name || 'CHSSH : CONTEMPORARY HORIZON OF SOCIAL SCIENCE AND HUMANITIES'}`, margin, y);
   y += 8;
 
   // Description
