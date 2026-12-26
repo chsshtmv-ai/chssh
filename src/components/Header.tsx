@@ -47,6 +47,20 @@ export const Header: React.FC<HeaderProps> = ({ onOpenAdminLogin }) => {
   const currentContent = activeContent || content;
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
+  const rawEstablishmentYear = (
+    currentContent.journal_starting_year ||
+    currentContent.starting_year ||
+    '2026'
+  ).trim();
+  const establishmentYear = rawEstablishmentYear === '2019' ? '2026' : rawEstablishmentYear || '2026';
+  const rawHeaderEstablished = (currentContent.header_established || '').trim();
+  const headerEstablishedDisplay =
+    rawHeaderEstablished &&
+    !/2019/.test(rawHeaderEstablished) &&
+    !/^online scholarly publication$/i.test(rawHeaderEstablished)
+      ? rawHeaderEstablished
+      : `ESTABLISHED ${establishmentYear}`;
+
   const pendingSubmissions = articles.filter(
     (a) => a.status === 'submitted' || a.status === 'under_review'
   ).length;
@@ -339,11 +353,11 @@ export const Header: React.FC<HeaderProps> = ({ onOpenAdminLogin }) => {
               <div className="inline-flex items-center gap-2 text-[11px] font-semibold text-[#1c355e] dark:text-sky-400 tracking-widest uppercase">
                 <span className="flex items-center gap-1">
                   <GraduationCap className="w-3.5 h-3.5 text-[#1c355e] dark:text-sky-400" />
-                  <EditableText id="header_badge" placeholder="International Scholarly Journal" />
+                  <EditableText id="header_badge" placeholder="INTERNATIONAL SCHOLARLY JOURNAL" />
                 </span>
-                <span className="text-slate-300 dark:text-slate-600"> </span>
+                <span className="text-slate-300 dark:text-slate-600">|</span>
                 <span className="text-slate-500 dark:text-slate-400">
-                  <EditableText id="header_established" placeholder="Started 2026" />
+                  {headerEstablishedDisplay}
                 </span>
               </div>
               <h1

@@ -376,7 +376,9 @@ export const KEY_ALIASES: Record<string, string[]> = {
   nav_editorial: ['nav_editorial_board'],
   nav_editorial_board: ['nav_editorial'],
   nav_track: ['nav_track_submission'],
-  nav_track_submission: ['nav_track']
+  nav_track_submission: ['nav_track'],
+  journal_starting_year: ['starting_year'],
+  starting_year: ['journal_starting_year']
 };
 
 function normalizeLegacyJournalTitle(text?: string): string | undefined {
@@ -463,6 +465,25 @@ function sanitizeContent(parsed: Partial<JournalContent>): JournalContent {
     rawIssnPrint === '2583-9411'
   ) {
     result.issn_print = 'Not applicable (Online-only)';
+  }
+
+  // Normalize legacy Establishment Year ("2019") to "2026" while preserving any custom admin edits
+  const rawStartingYear = (result.journal_starting_year || result.starting_year || '').trim();
+  const normalizedYear = !rawStartingYear || rawStartingYear === '2019' ? '2026' : rawStartingYear;
+  result.journal_starting_year = normalizedYear;
+  result.starting_year = normalizedYear;
+
+  const rawHeaderEstablished = (result.header_established || '').trim();
+  if (
+    !rawHeaderEstablished ||
+    /2019/.test(rawHeaderEstablished) ||
+    /^online scholarly publication$/i.test(rawHeaderEstablished)
+  ) {
+    result.header_established = `ESTABLISHED ${normalizedYear}`;
+  }
+
+  if (!result.header_badge || !result.header_badge.trim()) {
+    result.header_badge = 'INTERNATIONAL SCHOLARLY JOURNAL';
   }
 
   // Strip unverified template publisher / fake impact factor / unverified indexing claims from legacy Firestore seed

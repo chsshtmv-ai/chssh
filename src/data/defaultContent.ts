@@ -27,6 +27,7 @@ export const initialJournalContent: JournalContent = {
   doi_prefix: '10.5281/zenodo',
   frequency: 'Bi-annual (2 issues per year — editable by Administrator)',
   starting_year: '2026',
+  journal_starting_year: '2026',
   publication_language: 'English',
   publication_format: 'Online (Electronic / PDF)',
   subject_area: 'Social Sciences and Humanities',
@@ -54,8 +55,8 @@ export const initialJournalContent: JournalContent = {
   // Header & Navigation
   top_announcement_bar_text: OFFICIAL_JOURNAL_TITLE,
   header_top_announcement: OFFICIAL_JOURNAL_TITLE,
-  header_badge: 'Peer-Reviewed Academic Journal',
-  header_established: 'Online Scholarly Publication',
+  header_badge: 'INTERNATIONAL SCHOLARLY JOURNAL',
+  header_established: 'ESTABLISHED 2026',
   header_access_badge: 'Open Access (Online)',
   header_submit_btn: 'Submit Manuscript',
   nav_home: 'Home',

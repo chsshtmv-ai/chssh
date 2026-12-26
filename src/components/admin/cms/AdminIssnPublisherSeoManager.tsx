@@ -75,6 +75,8 @@ export const AdminIssnPublisherSeoManager: React.FC<{ mode: IssnCmsMode }> = ({ 
   const {
     draftContent,
     updateDraftContentText,
+    publishDraftToFirestore,
+    isPublishingDraft,
     editorialBoard,
     articles,
     issues,
@@ -86,6 +88,8 @@ export const AdminIssnPublisherSeoManager: React.FC<{ mode: IssnCmsMode }> = ({ 
   const [consentMsg, setConsentMsg] = useState<string | null>(null);
   const [consentError, setConsentError] = useState<string | null>(null);
   const [syncAppliedMsg, setSyncAppliedMsg] = useState<string | null>(null);
+  const [headerSaveMsg, setHeaderSaveMsg] = useState<string | null>(null);
+  const [headerSaveError, setHeaderSaveError] = useState<string | null>(null);
 
   // Parse nav items JSON safely
   const navItems: NavMenuItemConfig[] = useMemo(() => {
@@ -341,99 +345,228 @@ export const AdminIssnPublisherSeoManager: React.FC<{ mode: IssnCmsMode }> = ({ 
   // 2. JOURNAL INFORMATION
   // =========================================================================
   if (mode === 'journal_info') {
+    const currentEstYearRaw =
+      draftContent.journal_starting_year !== undefined
+        ? draftContent.journal_starting_year
+        : draftContent.starting_year !== undefined
+        ? draftContent.starting_year
+        : '2026';
+    const currentEstYear = currentEstYearRaw.trim() === '2019' ? '2026' : currentEstYearRaw;
+    const currentHeaderBadge =
+      draftContent.header_badge !== undefined
+        ? draftContent.header_badge
+        : 'INTERNATIONAL SCHOLARLY JOURNAL';
+
+    const handleEstablishmentYearChange = (val: string) => {
+      updateDraftContentText('journal_starting_year', val);
+      updateDraftContentText('starting_year', val);
+      const trimmed = val.trim();
+      updateDraftContentText('header_established', trimmed ? `ESTABLISHED ${trimmed}` : '');
+    };
+
+    const handleSaveHeaderToFirebase = async () => {
+      setHeaderSaveMsg(null);
+      setHeaderSaveError(null);
+      const res = await publishDraftToFirestore('Updated Journal Header Information');
+      if (res.success) {
+        setHeaderSaveMsg('Journal Header Information saved to Firebase and published live.');
+        setTimeout(() => setHeaderSaveMsg(null), 6000);
+      } else {
+        setHeaderSaveError(res.error || 'Unable to save to Firebase. Please verify admin Google sign-in.');
+      }
+    };
+
     return (
-      <div className="bg-white dark:bg-stone-900 rounded-xl p-6 border border-stone-200 dark:border-stone-800 shadow-xs space-y-5">
-        <div className="flex items-center gap-2 text-stone-900 dark:text-stone-100 font-serif font-bold text-base border-b border-stone-100 dark:border-stone-800 pb-3">
-          <BookOpen className="w-5 h-5 text-[#1c355e] dark:text-sky-400" />
-          <h3>2. Journal Information (Displayed on About Page &amp; Masthead)</h3>
+      <div className="space-y-6">
+        {/* Editable Journal Header Information Section */}
+        <div className="bg-white dark:bg-stone-900 rounded-xl p-6 border border-stone-200 dark:border-stone-800 shadow-xs space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 dark:border-stone-800 pb-3">
+            <div className="flex items-center gap-2 text-stone-900 dark:text-stone-100 font-serif font-bold text-base">
+              <Layout className="w-5 h-5 text-[#1c355e] dark:text-sky-400" />
+              <h3>Journal Header Information</h3>
+            </div>
+            <button
+              type="button"
+              disabled={isPublishingDraft}
+              onClick={handleSaveHeaderToFirebase}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#1c355e] hover:bg-[#102344] disabled:opacity-60 text-white text-xs font-semibold shadow-xs transition cursor-pointer"
+            >
+              {isPublishingDraft ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  <span>Saving to Firebase...</span>
+                </>
+              ) : (
+                <>
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300" />
+                  <span>Save &amp; Publish Header</span>
+                </>
+              )}
+            </button>
+          </div>
+
+          <p className="text-xs text-stone-500 dark:text-stone-400">
+            Edit the top masthead classification text and establishment year displayed directly above the official journal title in the public website header.
+          </p>
+
+          {headerSaveMsg && (
+            <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 text-xs flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>{headerSaveMsg}</span>
+            </div>
+          )}
+
+          {headerSaveError && (
+            <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-red-800 dark:text-red-200 text-xs flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>{headerSaveError}</span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+            <div className="md:col-span-2 space-y-1.5">
+              <label className="font-semibold text-stone-700 dark:text-stone-300">
+                Header Label Text
+              </label>
+              <input
+                type="text"
+                value={currentHeaderBadge}
+                onChange={(e) => updateDraftContentText('header_badge', e.target.value)}
+                placeholder="INTERNATIONAL SCHOLARLY JOURNAL"
+                className="w-full px-3 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-850 text-stone-900 dark:text-stone-100 uppercase tracking-wide font-semibold"
+              />
+              <p className="text-[11px] text-stone-500">
+                Displayed on the left of the masthead badge line (e.g. INTERNATIONAL SCHOLARLY JOURNAL).
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="font-semibold text-stone-700 dark:text-stone-300">
+                Establishment Year
+              </label>
+              <input
+                type="text"
+                value={currentEstYear}
+                onChange={(e) => handleEstablishmentYearChange(e.target.value)}
+                placeholder="2026"
+                maxLength={10}
+                className="w-full px-3 py-2 font-mono font-bold rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-850 text-stone-900 dark:text-stone-100"
+              />
+              <p className="text-[11px] text-stone-500">
+                Displays as <strong>ESTABLISHED {currentEstYear || '2026'}</strong> and syncs with About the Journal.
+              </p>
+            </div>
+          </div>
+
+          {/* Live Header Line Preview */}
+          <div className="p-3.5 rounded-lg bg-stone-50 dark:bg-stone-850 border border-stone-200 dark:border-stone-800 space-y-1">
+            <div className="text-[10px] font-mono uppercase tracking-wider text-stone-400">
+              Live Public Header Preview
+            </div>
+            <div className="inline-flex items-center gap-2 text-[11px] font-semibold text-[#1c355e] dark:text-sky-400 tracking-widest uppercase">
+              <span>{currentHeaderBadge.trim() || 'INTERNATIONAL SCHOLARLY JOURNAL'}</span>
+              <span className="text-slate-300 dark:text-slate-600">|</span>
+              <span className="text-slate-500 dark:text-slate-400">
+                ESTABLISHED {currentEstYear || '2026'}
+              </span>
+            </div>
+          </div>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-          <div className="space-y-1.5">
-            <label className="font-semibold text-stone-700 dark:text-stone-300">ISSN (Online)</label>
-            <input
-              type="text"
-              value={draftContent.issn_online || ''}
-              onChange={(e) => {
-                updateDraftContentText('issn_online', e.target.value);
-                updateDraftContentText('issn', e.target.value);
-              }}
-              placeholder="Applied for (or issued ISSN once assigned)"
-              className="w-full px-3 py-2 font-mono rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-850"
-            />
+
+        {/* Core Journal Information Fields */}
+        <div className="bg-white dark:bg-stone-900 rounded-xl p-6 border border-stone-200 dark:border-stone-800 shadow-xs space-y-5">
+          <div className="flex items-center gap-2 text-stone-900 dark:text-stone-100 font-serif font-bold text-base border-b border-stone-100 dark:border-stone-800 pb-3">
+            <BookOpen className="w-5 h-5 text-[#1c355e] dark:text-sky-400" />
+            <h3>2. Journal Information (Displayed on About Page &amp; Masthead)</h3>
           </div>
-          <div className="space-y-1.5">
-            <label className="font-semibold text-stone-700 dark:text-stone-300">ISSN (Print)</label>
-            <input
-              type="text"
-              value={draftContent.issn_print || ''}
-              onChange={(e) => updateDraftContentText('issn_print', e.target.value)}
-              placeholder="Not applicable (Online-only)"
-              className="w-full px-3 py-2 font-mono rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-850"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <label className="font-semibold text-stone-700 dark:text-stone-300">Starting Year</label>
-            <input
-              type="text"
-              value={draftContent.journal_starting_year || '2026'}
-              onChange={(e) => updateDraftContentText('journal_starting_year', e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-850"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <label className="font-semibold text-stone-700 dark:text-stone-300">Publication Frequency</label>
-            <input
-              type="text"
-              value={draftContent.frequency || ''}
-              onChange={(e) => updateDraftContentText('frequency', e.target.value)}
-              placeholder="e.g. Biannual (2 issues per year) or Quarterly"
-              className="w-full px-3 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-850"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <label className="font-semibold text-stone-700 dark:text-stone-300">Publication Language</label>
-            <input
-              type="text"
-              value={draftContent.publication_language || 'English'}
-              onChange={(e) => updateDraftContentText('publication_language', e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-850"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <label className="font-semibold text-stone-700 dark:text-stone-300">Publication Format</label>
-            <input
-              type="text"
-              value={draftContent.publication_format || 'Online (Open Access PDF)'}
-              onChange={(e) => updateDraftContentText('publication_format', e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-850"
-            />
-          </div>
-          <div className="md:col-span-2 space-y-1.5">
-            <label className="font-semibold text-stone-700 dark:text-stone-300">Subject Area</label>
-            <input
-              type="text"
-              value={draftContent.journal_subject || 'Social Sciences and Humanities'}
-              onChange={(e) => updateDraftContentText('journal_subject', e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-850"
-            />
-          </div>
-          <div className="md:col-span-2 space-y-1.5">
-            <label className="font-semibold text-stone-700 dark:text-stone-300">Publication Schedule Note</label>
-            <textarea
-              rows={2}
-              value={draftContent.publication_schedule_note || ''}
-              onChange={(e) => updateDraftContentText('publication_schedule_note', e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-850"
-            />
-          </div>
-          <div className="md:col-span-2 space-y-1.5">
-            <label className="font-semibold text-stone-700 dark:text-stone-300">Access Model Description</label>
-            <textarea
-              rows={2}
-              value={draftContent.access_model_description || ''}
-              onChange={(e) => updateDraftContentText('access_model_description', e.target.value)}
-              className="w-full px-3 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-850"
-            />
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            <div className="space-y-1.5">
+              <label className="font-semibold text-stone-700 dark:text-stone-300">ISSN (Online)</label>
+              <input
+                type="text"
+                value={draftContent.issn_online || ''}
+                onChange={(e) => {
+                  updateDraftContentText('issn_online', e.target.value);
+                  updateDraftContentText('issn', e.target.value);
+                }}
+                placeholder="Applied for (or issued ISSN once assigned)"
+                className="w-full px-3 py-2 font-mono rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-850"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="font-semibold text-stone-700 dark:text-stone-300">ISSN (Print)</label>
+              <input
+                type="text"
+                value={draftContent.issn_print || ''}
+                onChange={(e) => updateDraftContentText('issn_print', e.target.value)}
+                placeholder="Not applicable (Online-only)"
+                className="w-full px-3 py-2 font-mono rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-850"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="font-semibold text-stone-700 dark:text-stone-300">Starting / Establishment Year</label>
+              <input
+                type="text"
+                value={currentEstYear}
+                onChange={(e) => handleEstablishmentYearChange(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-850"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="font-semibold text-stone-700 dark:text-stone-300">Publication Frequency</label>
+              <input
+                type="text"
+                value={draftContent.frequency || ''}
+                onChange={(e) => updateDraftContentText('frequency', e.target.value)}
+                placeholder="e.g. Biannual (2 issues per year) or Quarterly"
+                className="w-full px-3 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-850"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="font-semibold text-stone-700 dark:text-stone-300">Publication Language</label>
+              <input
+                type="text"
+                value={draftContent.publication_language || 'English'}
+                onChange={(e) => updateDraftContentText('publication_language', e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-850"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label className="font-semibold text-stone-700 dark:text-stone-300">Publication Format</label>
+              <input
+                type="text"
+                value={draftContent.publication_format || 'Online (Open Access PDF)'}
+                onChange={(e) => updateDraftContentText('publication_format', e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-850"
+              />
+            </div>
+            <div className="md:col-span-2 space-y-1.5">
+              <label className="font-semibold text-stone-700 dark:text-stone-300">Subject Area</label>
+              <input
+                type="text"
+                value={draftContent.journal_subject || 'Social Sciences and Humanities'}
+                onChange={(e) => updateDraftContentText('journal_subject', e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-850"
+              />
+            </div>
+            <div className="md:col-span-2 space-y-1.5">
+              <label className="font-semibold text-stone-700 dark:text-stone-300">Publication Schedule Note</label>
+              <textarea
+                rows={2}
+                value={draftContent.publication_schedule_note || ''}
+                onChange={(e) => updateDraftContentText('publication_schedule_note', e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-850"
+              />
+            </div>
+            <div className="md:col-span-2 space-y-1.5">
+              <label className="font-semibold text-stone-700 dark:text-stone-300">Access Model Description</label>
+              <textarea
+                rows={2}
+                value={draftContent.access_model_description || ''}
+                onChange={(e) => updateDraftContentText('access_model_description', e.target.value)}
+                className="w-full px-3 py-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-850"
+              />
+            </div>
           </div>
         </div>
       </div>
