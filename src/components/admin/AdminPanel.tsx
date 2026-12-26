@@ -50,6 +50,7 @@ import { AdminGoogleDrivePaperUpload } from './AdminGoogleDrivePaperUpload';
 import { AdminVolumeIssueManagement } from './AdminVolumeIssueManagement';
 import { AdminCurrentIssueCms } from './AdminCurrentIssueCms';
 import { AdminManuscriptManagement } from './AdminManuscriptManagement';
+import { AdminGuidelinesManagement } from './AdminGuidelinesManagement';
 import { DocumentPreviewModal } from '../DocumentPreviewModal';
 import { triggerFileDownload } from '../../utils/downloadGenerators';
 import { getAssetFile } from '../../utils/fileStorage';
@@ -595,7 +596,7 @@ export const AdminPanel: React.FC = () => {
     { num: 5, label: 'About the Journal', active: adminActiveSubTab === 'texts' && cmsActiveSection === 'about', onClick: () => openCmsSection('about') },
     { num: 6, label: 'Aims & Scope', active: adminActiveSubTab === 'texts' && cmsActiveSection === 'aims', onClick: () => openCmsSection('aims') },
     { num: 7, label: `Editorial Board (${editorialBoard.length})`, active: adminActiveSubTab === 'board' || adminActiveSubTab === 'advisory', onClick: () => setAdminActiveSubTab('board'), highlight: true },
-    { num: 8, label: 'Author Guidelines (13)', active: adminActiveSubTab === 'texts' && cmsActiveSection === 'guidelines', onClick: () => openCmsSection('guidelines') },
+    { num: 8, label: 'Guidelines Management', active: adminActiveSubTab === 'guidelines-mgmt', onClick: () => setAdminActiveSubTab('guidelines-mgmt'), highlight: true },
     { num: 9, label: 'Submission Details', active: adminActiveSubTab === 'texts' && cmsActiveSection === 'submission', onClick: () => openCmsSection('submission') },
     { num: 10, label: 'Publication Policy', active: adminActiveSubTab === 'texts' && cmsActiveSection === 'policy', onClick: () => openCmsSection('policy') },
     { num: 11, label: 'Current Issue CMS', active: adminActiveSubTab === 'current-issue', onClick: () => setAdminActiveSubTab('current-issue') },
@@ -736,6 +737,19 @@ export const AdminPanel: React.FC = () => {
 
           <button
             type="button"
+            onClick={() => setAdminActiveSubTab('guidelines-mgmt')}
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-lg transition-colors cursor-pointer ${
+              adminActiveSubTab === 'guidelines-mgmt'
+                ? 'bg-[#102344] text-white shadow-xs font-bold'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-stone-800'
+            }`}
+          >
+            <FileCheck className="w-3.5 h-3.5 text-emerald-500" />
+            <span>Guidelines Management</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setAdminActiveSubTab('texts')}
             className={`flex items-center gap-2 px-3.5 py-2 rounded-lg transition-colors cursor-pointer ${
               adminActiveSubTab === 'texts'
@@ -864,6 +878,9 @@ export const AdminPanel: React.FC = () => {
 
       {/* SUBTAB: Typesetting & DOIs */}
       {adminActiveSubTab === 'publication' && <AdminPublicationSection />}
+
+      {/* SUBTAB: Dynamic Guidelines Management (Author, Submission, Ethics, Templates) */}
+      {adminActiveSubTab === 'guidelines-mgmt' && <AdminGuidelinesManagement />}
 
       {/* SUBTAB: Complete CMS & ISSN Compliance Suite */}
       {adminActiveSubTab === 'texts' && (

@@ -72,6 +72,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenAdminLogin }) => {
     { id: 'archive', labelKey: 'nav_archive', defaultLabel: 'Archives', icon: Search, active: true },
     { id: 'aims', labelKey: 'nav_aims', defaultLabel: 'Aims & Scope', icon: Bookmark, active: true },
     { id: 'guidelines', labelKey: 'nav_guidelines', defaultLabel: 'Author Guidelines', icon: FileCheck, active: true },
+    { id: 'submission-guidelines', labelKey: 'nav_submission_guidelines', defaultLabel: 'Submission Guidelines', icon: FileCheck, active: true },
     { id: 'editorial', labelKey: 'nav_editorial', defaultLabel: 'Editorial Board', icon: Users, active: true },
     { id: 'reviewers', labelKey: 'nav_reviewers', defaultLabel: 'Reviewers', icon: Award, active: true },
     { id: 'downloads', labelKey: 'nav_downloads', defaultLabel: 'Downloads', icon: Download, active: true },
@@ -88,6 +89,7 @@ export const Header: React.FC<HeaderProps> = ({ onOpenAdminLogin }) => {
     archive: Search,
     aims: Bookmark,
     guidelines: FileCheck,
+    'submission-guidelines': FileCheck,
     editorial: Users,
     reviewers: Award,
     downloads: Download,
@@ -101,15 +103,34 @@ export const Header: React.FC<HeaderProps> = ({ onOpenAdminLogin }) => {
       try {
         const parsed = JSON.parse(currentContent.nav_items_json);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed
+          const hasExplicitSubmissionGuidelines = parsed.some(
+            (item: any) => item && String(item.id) === 'submission-guidelines'
+          );
+          const mapped = parsed
             .filter((item: any) => item && item.active !== false && item.id !== 'advisory' && !/advisory/i.test(String(item.label || '')))
             .map((item: any) => ({
               id: String(item.id),
-              labelKey: `nav_${item.id}`,
+              labelKey: `nav_${String(item.id).replace(/-/g, '_')}`,
               defaultLabel: String(item.label || item.id),
               customLabel: String(item.label || ''),
               icon: iconById[item.id] || Compass
             }));
+          if (!hasExplicitSubmissionGuidelines) {
+            const guidelinesIdx = mapped.findIndex((item) => item.id === 'guidelines');
+            const subItem = {
+              id: 'submission-guidelines',
+              labelKey: 'nav_submission_guidelines',
+              defaultLabel: 'Submission Guidelines',
+              customLabel: 'Submission Guidelines',
+              icon: FileCheck
+            };
+            if (guidelinesIdx >= 0) {
+              mapped.splice(guidelinesIdx + 1, 0, subItem);
+            } else {
+              mapped.push(subItem);
+            }
+          }
+          return mapped;
         }
       } catch {
         // Fallback to default menu

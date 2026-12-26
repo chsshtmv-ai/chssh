@@ -11,6 +11,7 @@ import { CurrentIssue } from './components/CurrentIssue';
 import { Archive } from './components/Archive';
 import { AimsAndScope } from './components/AimsAndScope';
 import { AuthorGuidelines } from './components/AuthorGuidelines';
+import { SubmissionGuidelinesView } from './components/SubmissionGuidelinesView';
 import { EditorialBoardView } from './components/EditorialBoardView';
 import { ReviewersView } from './components/ReviewersView';
 import { SubmitManuscript } from './components/SubmitManuscript';
@@ -29,6 +30,7 @@ const PAGE_TITLES: Record<string, string> = {
   archive: 'Archives',
   aims: 'Aims & Scope',
   guidelines: 'Author Guidelines',
+  'submission-guidelines': 'Submission Guidelines',
   editorial: 'Editorial Board',
   reviewers: 'Reviewers',
   submit: 'Submit Manuscript',
@@ -102,6 +104,8 @@ function JournalApp() {
         return <AimsAndScope />;
       case 'guidelines':
         return <AuthorGuidelines />;
+      case 'submission-guidelines':
+        return <SubmissionGuidelinesView />;
       case 'editorial':
       case 'advisory':
         return <EditorialBoardView />;

@@ -19,21 +19,33 @@ import {
   FileText,
   ShieldCheck,
   ExternalLink,
-  LogIn
+  LogIn,
+  BookOpen,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { detectDocumentFormat } from '../utils/documentHelpers';
+import { GuidelineContentRenderer } from './GuidelineContentRenderer';
 
 export const SubmitManuscript: React.FC = () => {
   const {
     submitManuscript,
     setActiveTab,
+    setAdminActiveSubTab,
+    isAdmin,
     currentAuthor,
     isAuthorLoggedIn,
     openAuthorAuthModal,
     activeSubjectTracks,
-    disciplines
+    disciplines,
+    publishedGuidelines,
+    guidelinesLoading
   } = useJournal();
+
+  const [activeGuidelineTab, setActiveGuidelineTab] = useState<'author_guidelines' | 'submission_guidelines'>('author_guidelines');
+  const [guidelinesExpanded, setGuidelinesExpanded] = useState<boolean>(true);
+  const [guidelinesAgreed, setGuidelinesAgreed] = useState<boolean>(false);
 
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [copiedTrackingId, setCopiedTrackingId] = useState(false);
@@ -200,6 +212,9 @@ export const SubmitManuscript: React.FC = () => {
   };
 
   const validateStep3 = () => {
+    if (!guidelinesAgreed) {
+      return 'You must select the confirmation checkbox stating that you have read and agree to the Author Guidelines and Submission Guidelines before submitting.';
+    }
     if (!uploadedFile) return 'Please upload your manuscript file (DOCX or PDF).';
     if (!originalityDeclared) return 'You must certify that this manuscript is original and not under review elsewhere.';
     if (!anonymityChecked) return 'You must confirm that the file is prepared for double-blind review (no author names in text).';
@@ -352,6 +367,212 @@ export const SubmitManuscript: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* Dynamic Author Guidelines & Submission Guidelines (Displayed Before Submission Form) */}
+      {step < 4 && (
+        <section
+          aria-label="Author Guidelines and Submission Guidelines"
+          className="bg-white dark:bg-stone-900 rounded-2xl border border-stone-200/90 dark:border-stone-800 shadow-xs overflow-hidden"
+        >
+          {/* Top Bar with Two Clickable Tabs + Accordion Toggle */}
+          <div className="bg-stone-50/90 dark:bg-stone-950/60 border-b border-stone-200 dark:border-stone-800 px-4 sm:px-6 py-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#1c355e] dark:text-sky-400">
+                  Required Reading Before Submission
+                </span>
+                <h2 className="font-serif text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100">
+                  Author Guidelines &amp; Submission Guidelines
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setGuidelinesExpanded((prev) => !prev)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 hover:bg-stone-100 dark:hover:bg-stone-800 text-xs font-semibold text-slate-700 dark:text-slate-200 transition cursor-pointer print:hidden"
+              >
+                <span>{guidelinesExpanded ? 'Collapse Guidelines' : 'Expand Guidelines'}</span>
+                {guidelinesExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+              </button>
+            </div>
+
+            {/* Clickable Section Tabs */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 print:hidden">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveGuidelineTab('author_guidelines');
+                  setGuidelinesExpanded(true);
+                }}
+                className={`flex items-center justify-between gap-2 px-4 py-3 rounded-xl border text-left transition cursor-pointer ${
+                  activeGuidelineTab === 'author_guidelines' && guidelinesExpanded
+                    ? 'bg-[#102344] text-white border-[#102344] shadow-xs'
+                    : 'bg-white dark:bg-stone-900 text-slate-700 dark:text-slate-200 border-stone-200 dark:border-stone-700 hover:border-[#1c355e]/50'
+                }`}
+              >
+                <div className="flex items-center gap-2.5">
+                  <BookOpen
+                    className={`w-4 h-4 shrink-0 ${
+                      activeGuidelineTab === 'author_guidelines' && guidelinesExpanded
+                        ? 'text-[#D9B56D]'
+                        : 'text-[#1c355e] dark:text-sky-400'
+                    }`}
+                  />
+                  <div>
+                    <div className="text-xs font-bold">1. Author Guidelines</div>
+                    <div
+                      className={`text-[11px] ${
+                        activeGuidelineTab === 'author_guidelines' && guidelinesExpanded
+                          ? 'text-sky-200'
+                          : 'text-slate-500 dark:text-slate-400'
+                      }`}
+                    >
+                      Formatting, structure, referencing &amp; policies
+                    </div>
+                  </div>
+                </div>
+                <span className="text-[10px] font-semibold uppercase tracking-wide opacity-80">
+                  {publishedGuidelines.author_guidelines ? 'Published' : 'View'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveGuidelineTab('submission_guidelines');
+                  setGuidelinesExpanded(true);
+                }}
+                className={`flex items-center justify-between gap-2 px-4 py-3 rounded-xl border text-left transition cursor-pointer ${
+                  activeGuidelineTab === 'submission_guidelines' && guidelinesExpanded
+                    ? 'bg-[#102344] text-white border-[#102344] shadow-xs'
+                    : 'bg-white dark:bg-stone-900 text-slate-700 dark:text-slate-200 border-stone-200 dark:border-stone-700 hover:border-[#1c355e]/50'
+                }`}
+              >
+                <div className="flex items-center gap-2.5">
+                  <FileCheck
+                    className={`w-4 h-4 shrink-0 ${
+                      activeGuidelineTab === 'submission_guidelines' && guidelinesExpanded
+                        ? 'text-[#D9B56D]'
+                        : 'text-[#1c355e] dark:text-sky-400'
+                    }`}
+                  />
+                  <div>
+                    <div className="text-xs font-bold">2. Submission Guidelines</div>
+                    <div
+                      className={`text-[11px] ${
+                        activeGuidelineTab === 'submission_guidelines' && guidelinesExpanded
+                          ? 'text-sky-200'
+                          : 'text-slate-500 dark:text-slate-400'
+                      }`}
+                    >
+                      File preparation, double-blind rules &amp; checklist
+                    </div>
+                  </div>
+                </div>
+                <span className="text-[10px] font-semibold uppercase tracking-wide opacity-80">
+                  {publishedGuidelines.submission_guidelines ? 'Published' : 'View'}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          {/* Expandable Guideline Content Body */}
+          <AnimatePresence initial={false}>
+            {guidelinesExpanded && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                className="overflow-hidden"
+              >
+                <div className="p-5 sm:p-6 max-h-[540px] overflow-y-auto bg-white dark:bg-stone-900">
+                  <GuidelineContentRenderer
+                    document={publishedGuidelines[activeGuidelineTab]}
+                    loading={guidelinesLoading}
+                    compact={true}
+                    showPrintButton={true}
+                    isAdmin={isAdmin}
+                    onAdminEdit={() => {
+                      setAdminActiveSubTab('guidelines-mgmt');
+                      setActiveTab('admin');
+                    }}
+                    extraAttachments={
+                      activeGuidelineTab === 'submission_guidelines'
+                        ? publishedGuidelines.manuscript_template?.attachments || []
+                        : []
+                    }
+                    extraAttachmentsTitle="Official Manuscript Templates"
+                    emptyTitle={
+                      activeGuidelineTab === 'author_guidelines'
+                        ? 'Author Guidelines Currently Being Updated'
+                        : 'Submission Guidelines Currently Being Updated'
+                    }
+                    emptyMessage="The Editorial Office is finalizing this guideline document in the journal database. Please check back shortly or contact chsshtmv@gmail.com."
+                  />
+                </div>
+
+                {/* Standalone Page Quick Links */}
+                <div className="px-5 py-3 bg-stone-50/70 dark:bg-stone-950/40 border-t border-stone-200 dark:border-stone-800 flex flex-wrap items-center justify-between gap-2 text-[11px] print:hidden">
+                  <span className="text-slate-500 dark:text-slate-400">
+                    Need to view full standalone pages?
+                  </span>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveTab('guidelines');
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      className="inline-flex items-center gap-1 font-semibold text-[#1c355e] dark:text-sky-400 hover:underline cursor-pointer"
+                    >
+                      <span>Open Author Guidelines Page</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveTab('submission-guidelines');
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      className="inline-flex items-center gap-1 font-semibold text-[#1c355e] dark:text-sky-400 hover:underline cursor-pointer"
+                    >
+                      <span>Open Submission Guidelines Page</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </button>
+                  </div>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* Mandatory Guidelines Agreement Checkbox */}
+          <div
+            className={`px-5 py-4 border-t transition-colors ${
+              guidelinesAgreed
+                ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/60'
+                : 'bg-amber-50/70 dark:bg-amber-950/20 border-amber-200 dark:border-amber-800/50'
+            }`}
+          >
+            <label className="flex items-start gap-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={guidelinesAgreed}
+                onChange={(e) => {
+                  setGuidelinesAgreed(e.target.checked);
+                  if (e.target.checked && error?.includes('Author Guidelines and Submission Guidelines')) {
+                    setError(null);
+                  }
+                }}
+                required
+                className="mt-0.5 w-4 h-4 rounded border-slate-400 text-[#102344] focus:ring-[#102344] shrink-0 cursor-pointer"
+              />
+              <span className="text-xs sm:text-[13px] font-semibold text-slate-900 dark:text-slate-100 leading-relaxed">
+                I confirm that I have read and agree to the Author Guidelines and Submission Guidelines.{' '}
+                <span className="text-red-600 dark:text-red-400">*</span>
+              </span>
+            </label>
+          </div>
+        </section>
+      )}
 
       {error && (
         <div className="p-4 rounded-xl bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300 text-xs flex items-center gap-2.5">
@@ -705,10 +926,27 @@ export const SubmitManuscript: React.FC = () => {
                   Check here if any authors have a potential commercial or personal conflict of interest to declare.
                 </span>
               </label>
+              <label className="flex items-start gap-2.5 cursor-pointer pt-2 border-t border-slate-200 dark:border-stone-700">
+                <input
+                  type="checkbox"
+                  checked={guidelinesAgreed}
+                  onChange={(e) => {
+                    setGuidelinesAgreed(e.target.checked);
+                    if (e.target.checked && error?.includes('Author Guidelines and Submission Guidelines')) {
+                      setError(null);
+                    }
+                  }}
+                  required
+                  className="mt-0.5 rounded border-slate-300 text-[#102344]"
+                />
+                <span className="text-slate-900 dark:text-slate-100 font-semibold leading-relaxed">
+                  I confirm that I have read and agree to the Author Guidelines and Submission Guidelines. *
+                </span>
+              </label>
             </div>
           </div>
 
-          <div className="flex items-center justify-between pt-4 border-t border-slate-100 dark:border-stone-800">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-100 dark:border-stone-800">
             <button
               type="button"
               onClick={() => setStep(2)}
@@ -717,14 +955,21 @@ export const SubmitManuscript: React.FC = () => {
               <ArrowLeft className="w-4 h-4" />
               <span>Back</span>
             </button>
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-lg bg-[#102344] hover:bg-[#1a386c] text-white text-xs font-semibold shadow-xs cursor-pointer"
-            >
-              <Send className="w-4 h-4 text-amber-400" />
-              <span>{isSubmitting ? 'Submitting Manuscript...' : 'Complete Manuscript Submission'}</span>
-            </button>
+            <div className="flex flex-col items-end gap-1">
+              <button
+                type="submit"
+                disabled={isSubmitting || !guidelinesAgreed}
+                className="inline-flex items-center gap-2 px-6 py-2.5 rounded-lg bg-[#102344] hover:bg-[#1a386c] text-white text-xs font-semibold shadow-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <Send className="w-4 h-4 text-amber-400" />
+                <span>{isSubmitting ? 'Submitting Manuscript...' : 'Complete Manuscript Submission'}</span>
+              </button>
+              {!guidelinesAgreed && (
+                <span className="text-[11px] text-amber-700 dark:text-amber-400">
+                  Please confirm the Author &amp; Submission Guidelines checkbox to enable submission.
+                </span>
+              )}
+            </div>
           </div>
         </form>
       )}
@@ -794,6 +1039,10 @@ export const SubmitManuscript: React.FC = () => {
                 setAbstract('');
                 setUploadedFile(null);
                 setSubmittedArticle(null);
+                setGuidelinesAgreed(false);
+                setOriginalityDeclared(false);
+                setAnonymityChecked(false);
+                setConflictOfInterest(false);
               }}
               className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg border border-slate-200 dark:border-stone-700 text-slate-700 dark:text-slate-200 text-xs font-medium cursor-pointer"
             >

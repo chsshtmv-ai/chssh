@@ -117,5 +117,60 @@ service cloud.firestore {
       allow read: if true;
       allow write: if isChsshAdmin();
     }
+
+    // Dynamic Guidelines validation helpers
+    function isValidGuidelineSlug(slug) {
+      return slug in [
+        'author_guidelines',
+        'submission_guidelines',
+        'publication_ethics',
+        'manuscript_template'
+      ];
+    }
+
+    function isValidGuidelineDoc(data, docId) {
+      return data.keys().hasAll(['id', 'slug', 'title', 'status', 'sections', 'attachments', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'slug', 'title', 'subtitle', 'badge', 'status',
+          'sections', 'attachments', 'updatedAt', 'publishedAt', 'updatedBy', 'version'
+        ])
+        && data.id == docId
+        && data.slug == docId
+        && isValidGuidelineSlug(data.slug)
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 300
+        && (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 1000))
+        && (!('badge' in data) || (data.badge is string && data.badge.size() <= 160))
+        && data.status in ['draft', 'published', 'unpublished']
+        && data.sections is list && data.sections.size() <= 80
+        && data.attachments is list && data.attachments.size() <= 40
+        && data.updatedAt is string && data.updatedAt.size() <= 80
+        && (!('publishedAt' in data) || (data.publishedAt is string && data.publishedAt.size() <= 80))
+        && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 160))
+        && (!('version' in data) || (data.version is number && data.version >= 1));
+    }
+
+    // Published Dynamic Guidelines:
+    // - Public visitors can ONLY read guidelines whose status is 'published'.
+    // - Unpublished guidelines are immediately hidden from public visitors.
+    // - Create, update, and delete are strictly restricted to verified chsshtmv@gmail.com.
+    match /guidelines/{guidelineId} {
+      allow get: if isValidGuidelineSlug(guidelineId)
+                 && ((resource != null && resource.data.status == 'published') || isChsshAdmin());
+      allow list: if resource.data.status == 'published' || isChsshAdmin();
+      allow create, update: if isChsshAdmin()
+                            && isValidGuidelineSlug(guidelineId)
+                            && isValidGuidelineDoc(request.resource.data, guidelineId);
+      allow delete: if isChsshAdmin();
+    }
+
+    // Private Guideline Working Drafts:
+    // - Strictly private to the verified CHSSH administrator (never publicly readable).
+    match /guideline_drafts/{guidelineId} {
+      allow read: if isChsshAdmin();
+      allow create, update: if isChsshAdmin()
+                            && isValidGuidelineSlug(guidelineId)
+                            && isValidGuidelineDoc(request.resource.data, guidelineId);
+      allow delete: if isChsshAdmin();
+    }
   }
 }

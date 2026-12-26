@@ -227,6 +227,35 @@
         "updatedAt": { "type": "string" }
       },
       "required": ["id", "volumeId", "volumeNumber", "issueNumber", "year", "title", "status", "isCurrent"]
+    },
+    "GuidelineDocument": {
+      "title": "GuidelineDocument",
+      "description": "Structured dynamic journal guideline document (Author Guidelines, Submission Guidelines, Publication Ethics, Manuscript Template)",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "enum": ["author_guidelines", "submission_guidelines", "publication_ethics", "manuscript_template"]
+        },
+        "slug": {
+          "type": "string",
+          "enum": ["author_guidelines", "submission_guidelines", "publication_ethics", "manuscript_template"]
+        },
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "badge": { "type": "string" },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "published", "unpublished"]
+        },
+        "sections": { "type": "array" },
+        "attachments": { "type": "array" },
+        "updatedAt": { "type": "string" },
+        "publishedAt": { "type": "string" },
+        "updatedBy": { "type": "string" },
+        "version": { "type": "number" }
+      },
+      "required": ["id", "slug", "title", "status", "sections", "attachments", "updatedAt"]
     }
   },
   "firestore": {
@@ -281,6 +310,14 @@
     "/journal_issues/{issueId}": {
       "schema": "JournalIssue",
       "description": "Journal publication issues catalog including live current issue designation"
+    },
+    "/guidelines/{guidelineId}": {
+      "schema": "GuidelineDocument",
+      "description": "Published dynamic journal guidelines publicly readable only when status == 'published'"
+    },
+    "/guideline_drafts/{guidelineId}": {
+      "schema": "GuidelineDocument",
+      "description": "Private working drafts of journal guidelines strictly restricted to the administrator"
     }
   }
 }

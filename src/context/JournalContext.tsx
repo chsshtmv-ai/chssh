@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
-import { JournalContent, Article, EditorialMember, AdvisoryBoardMember, ArticleStatus, JournalUploadedAsset, Reviewer, AuthorAccount, JournalPalette, JournalVolume, JournalIssue, CmsRevision, Discipline, SubjectTrack, CurrentIssuePageConfig } from '../types';
+import { JournalContent, Article, EditorialMember, AdvisoryBoardMember, ArticleStatus, JournalUploadedAsset, Reviewer, AuthorAccount, JournalPalette, JournalVolume, JournalIssue, CmsRevision, Discipline, SubjectTrack, CurrentIssuePageConfig, GuidelineDocument, GuidelineSlug, GuidelineAttachment } from '../types';
 import { initialJournalContent } from '../data/defaultContent';
 import { initialArticles, initialEditorialBoard } from '../data/defaultArticles';
 import { initialAdvisoryBoard } from '../data/defaultAdvisoryBoard';
@@ -19,8 +19,11 @@ import {
   updateDoc,
   deleteDoc,
   writeBatch,
-  deleteField
+  deleteField,
+  query,
+  where
 } from 'firebase/firestore';
+import { uploadGuidelineAttachmentFile } from '../utils/guidelineUtils';
 import {
   saveOriginalManuscriptFile,
   getOriginalManuscriptFile,
@@ -113,8 +116,8 @@ interface JournalContextType {
   adminPassword: string;
   activeTab: string;
   setActiveTab: (tab: string) => void;
-  adminActiveSubTab: 'submissions' | 'texts' | 'board' | 'advisory' | 'reviewers' | 'assets' | 'security' | 'downloads' | 'publication' | 'drive' | 'volumes' | 'drive-paper' | 'disciplines-tracks' | 'current-issue';
-  setAdminActiveSubTab: (tab: 'submissions' | 'texts' | 'board' | 'advisory' | 'reviewers' | 'assets' | 'security' | 'downloads' | 'publication' | 'drive' | 'volumes' | 'drive-paper' | 'disciplines-tracks' | 'current-issue') => void;
+  adminActiveSubTab: 'submissions' | 'texts' | 'board' | 'advisory' | 'reviewers' | 'assets' | 'security' | 'downloads' | 'publication' | 'drive' | 'volumes' | 'drive-paper' | 'disciplines-tracks' | 'current-issue' | 'guidelines-mgmt';
+  setAdminActiveSubTab: (tab: 'submissions' | 'texts' | 'board' | 'advisory' | 'reviewers' | 'assets' | 'security' | 'downloads' | 'publication' | 'drive' | 'volumes' | 'drive-paper' | 'disciplines-tracks' | 'current-issue' | 'guidelines-mgmt') => void;
   openAdminAssetUploader: () => void;
   selectedArticleForView: Article | null;
   setSelectedArticleForView: (article: Article | null) => void;
@@ -335,6 +338,20 @@ interface JournalContextType {
   publishCurrentIssueConfig: (config: CurrentIssuePageConfig) => Promise<{ success: boolean; error?: string }>;
   saveDraftCurrentIssueConfig: (config: CurrentIssuePageConfig) => Promise<{ success: boolean; error?: string }>;
   resetCurrentIssueConfigToDefault: () => Promise<{ success: boolean; error?: string }>;
+  // Dynamic Guidelines Management System (Firestore Single Source of Truth)
+  publishedGuidelines: Partial<Record<GuidelineSlug, GuidelineDocument>>;
+  adminGuidelines: Partial<Record<GuidelineSlug, GuidelineDocument>>;
+  guidelineDrafts: Partial<Record<GuidelineSlug, GuidelineDocument>>;
+  guidelinesLoading: boolean;
+  saveGuidelineDraft: (draft: GuidelineDocument) => Promise<{ success: boolean; error?: string }>;
+  publishGuideline: (docToPublish: GuidelineDocument) => Promise<{ success: boolean; error?: string }>;
+  unpublishGuideline: (slug: GuidelineSlug) => Promise<{ success: boolean; error?: string }>;
+  uploadGuidelineAttachment: (
+    slug: GuidelineSlug,
+    file: File,
+    title?: string,
+    description?: string
+  ) => Promise<{ success: boolean; attachment?: GuidelineAttachment; error?: string }>;
 }
 
 const JournalContext = createContext<JournalContextType | undefined>(undefined);
@@ -795,8 +812,14 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const [isLiveEditMode, setIsLiveEditMode] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<string>('home');
-  const [adminActiveSubTab, setAdminActiveSubTab] = useState<'submissions' | 'texts' | 'board' | 'advisory' | 'reviewers' | 'assets' | 'security' | 'downloads' | 'publication' | 'drive' | 'volumes' | 'drive-paper' | 'disciplines-tracks' | 'current-issue'>('submissions');
+  const [adminActiveSubTab, setAdminActiveSubTab] = useState<'submissions' | 'texts' | 'board' | 'advisory' | 'reviewers' | 'assets' | 'security' | 'downloads' | 'publication' | 'drive' | 'volumes' | 'drive-paper' | 'disciplines-tracks' | 'current-issue' | 'guidelines-mgmt'>('submissions');
   const [selectedArticleForView, setSelectedArticleForView] = useState<Article | null>(null);
+
+  // Dynamic Guidelines Management State (Single Source of Truth from Firestore)
+  const [publishedGuidelines, setPublishedGuidelines] = useState<Partial<Record<GuidelineSlug, GuidelineDocument>>>({});
+  const [adminGuidelines, setAdminGuidelines] = useState<Partial<Record<GuidelineSlug, GuidelineDocument>>>({});
+  const [guidelineDrafts, setGuidelineDrafts] = useState<Partial<Record<GuidelineSlug, GuidelineDocument>>>({});
+  const [guidelinesLoading, setGuidelinesLoading] = useState<boolean>(true);
 
   const [currentIssueConfig, setCurrentIssueConfig] = useState<CurrentIssuePageConfig>(() => {
     try {
@@ -1635,6 +1658,83 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (unsubscribeCurrentIssue) unsubscribeCurrentIssue();
     };
   }, []);
+
+  // Real-time public listener for PUBLISHED dynamic guidelines ONLY (enforces published-only Firestore rule)
+  useEffect(() => {
+    const publishedQuery = query(
+      collection(db, 'guidelines'),
+      where('status', '==', 'published')
+    );
+
+    const unsubscribe = onSnapshot(
+      publishedQuery,
+      (snap) => {
+        const next: Partial<Record<GuidelineSlug, GuidelineDocument>> = {};
+        snap.forEach((docSnap) => {
+          const data = docSnap.data() as GuidelineDocument;
+          if (data && data.status === 'published' && data.slug) {
+            next[data.slug] = { ...data, id: data.slug };
+          }
+        });
+        setPublishedGuidelines(next);
+        setGuidelinesLoading(false);
+      },
+      (error) => {
+        console.warn('Firestore published guidelines listener note:', error.message);
+        setGuidelinesLoading(false);
+      }
+    );
+
+    return () => unsubscribe();
+  }, []);
+
+  // Admin-only real-time listeners for all guidelines (including unpublished) and private working drafts
+  useEffect(() => {
+    if (!isAdmin) {
+      setAdminGuidelines({});
+      setGuidelineDrafts({});
+      return;
+    }
+
+    const unsubAllGuidelines = onSnapshot(
+      collection(db, 'guidelines'),
+      (snap) => {
+        const next: Partial<Record<GuidelineSlug, GuidelineDocument>> = {};
+        snap.forEach((docSnap) => {
+          const data = docSnap.data() as GuidelineDocument;
+          if (data && data.slug) {
+            next[data.slug] = { ...data, id: data.slug };
+          }
+        });
+        setAdminGuidelines(next);
+      },
+      (error) => {
+        console.warn('Firestore admin guidelines listener note:', error.message);
+      }
+    );
+
+    const unsubDrafts = onSnapshot(
+      collection(db, 'guideline_drafts'),
+      (snap) => {
+        const next: Partial<Record<GuidelineSlug, GuidelineDocument>> = {};
+        snap.forEach((docSnap) => {
+          const data = docSnap.data() as GuidelineDocument;
+          if (data && data.slug) {
+            next[data.slug] = { ...data, id: data.slug };
+          }
+        });
+        setGuidelineDrafts(next);
+      },
+      (error) => {
+        console.warn('Firestore guideline drafts listener note:', error.message);
+      }
+    );
+
+    return () => {
+      unsubAllGuidelines();
+      unsubDrafts();
+    };
+  }, [isAdmin]);
 
   const loginAuthor = (identifier: string, password: string): { success: boolean; error?: string } => {
     const cleanId = identifier.trim().toLowerCase();
@@ -4852,6 +4952,138 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   };
 
+  // Dynamic Guidelines Management CRUD (Strictly Admin-Protected)
+  const buildCleanGuidelinePayload = (
+    input: GuidelineDocument,
+    status: GuidelineDocument['status'],
+    extra?: { publishedAt?: string; version?: number }
+  ): GuidelineDocument => {
+    const now = new Date().toISOString();
+    const payload: GuidelineDocument = {
+      id: input.slug,
+      slug: input.slug,
+      title: (input.title || '').trim(),
+      status,
+      sections: Array.isArray(input.sections)
+        ? input.sections.map((sec, idx) => ({
+            id: sec.id,
+            heading: (sec.heading || '').trim(),
+            order: idx,
+            blocks: Array.isArray(sec.blocks) ? sec.blocks : []
+          }))
+        : [],
+      attachments: Array.isArray(input.attachments) ? input.attachments : [],
+      updatedAt: now,
+      updatedBy: CHSSH_ADMIN_EMAIL,
+      version: extra?.version ?? input.version ?? 1
+    };
+
+    if (input.subtitle && input.subtitle.trim()) {
+      payload.subtitle = input.subtitle.trim();
+    }
+    if (input.badge && input.badge.trim()) {
+      payload.badge = input.badge.trim();
+    }
+    if (extra?.publishedAt || input.publishedAt) {
+      payload.publishedAt = extra?.publishedAt || input.publishedAt;
+    }
+
+    return cleanForFirestore(payload);
+  };
+
+  const saveGuidelineDraft = async (
+    draft: GuidelineDocument
+  ): Promise<{ success: boolean; error?: string }> => {
+    if (!assertAdmin('saveGuidelineDraft')) {
+      return { success: false, error: 'Unauthorized: Verified CHSSH administrator sign-in required.' };
+    }
+    if (!draft.title || !draft.title.trim()) {
+      return { success: false, error: 'Please provide a guideline title before saving.' };
+    }
+
+    try {
+      const payload = buildCleanGuidelinePayload(draft, 'draft');
+      await setDoc(doc(db, 'guideline_drafts', draft.slug), payload);
+      return { success: true };
+    } catch (err: any) {
+      console.error('Error saving guideline draft:', err);
+      return { success: false, error: err?.message || 'Failed to save draft to Firestore.' };
+    }
+  };
+
+  const publishGuideline = async (
+    docToPublish: GuidelineDocument
+  ): Promise<{ success: boolean; error?: string }> => {
+    if (!assertAdmin('publishGuideline')) {
+      return { success: false, error: 'Unauthorized: Verified CHSSH administrator sign-in required.' };
+    }
+    if (!docToPublish.title || !docToPublish.title.trim()) {
+      return { success: false, error: 'Please provide a guideline title before publishing.' };
+    }
+
+    try {
+      const now = new Date().toISOString();
+      const existingVersion = adminGuidelines[docToPublish.slug]?.version || docToPublish.version || 0;
+      const nextVersion = existingVersion + 1;
+      const payload = buildCleanGuidelinePayload(docToPublish, 'published', {
+        publishedAt: now,
+        version: nextVersion
+      });
+
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'guidelines', docToPublish.slug), payload);
+      batch.set(doc(db, 'guideline_drafts', docToPublish.slug), payload);
+      await batch.commit();
+      return { success: true };
+    } catch (err: any) {
+      console.error('Error publishing guideline:', err);
+      return { success: false, error: err?.message || 'Failed to publish guideline to Firestore.' };
+    }
+  };
+
+  const unpublishGuideline = async (
+    slug: GuidelineSlug
+  ): Promise<{ success: boolean; error?: string }> => {
+    if (!assertAdmin('unpublishGuideline')) {
+      return { success: false, error: 'Unauthorized: Verified CHSSH administrator sign-in required.' };
+    }
+
+    const source = adminGuidelines[slug] || publishedGuidelines[slug] || guidelineDrafts[slug];
+    if (!source) {
+      return { success: false, error: 'No saved guideline document found to unpublish.' };
+    }
+
+    try {
+      const payload = buildCleanGuidelinePayload(source, 'unpublished');
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'guidelines', slug), payload);
+      batch.set(doc(db, 'guideline_drafts', slug), payload);
+      await batch.commit();
+      return { success: true };
+    } catch (err: any) {
+      console.error('Error unpublishing guideline:', err);
+      return { success: false, error: err?.message || 'Failed to unpublish guideline.' };
+    }
+  };
+
+  const uploadGuidelineAttachment = async (
+    slug: GuidelineSlug,
+    file: File,
+    title?: string,
+    description?: string
+  ): Promise<{ success: boolean; attachment?: GuidelineAttachment; error?: string }> => {
+    if (!assertAdmin('uploadGuidelineAttachment')) {
+      return { success: false, error: 'Unauthorized: Verified CHSSH administrator sign-in required.' };
+    }
+    try {
+      const attachment = await uploadGuidelineAttachmentFile(slug, file, title, description);
+      return { success: true, attachment };
+    } catch (err: any) {
+      console.error('Error uploading guideline attachment:', err);
+      return { success: false, error: err?.message || 'File upload failed.' };
+    }
+  };
+
   return (
     <JournalContext.Provider
       value={{
@@ -5013,7 +5245,15 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
         updateCurrentIssueConfig,
         publishCurrentIssueConfig,
         saveDraftCurrentIssueConfig,
-        resetCurrentIssueConfigToDefault
+        resetCurrentIssueConfigToDefault,
+        publishedGuidelines,
+        adminGuidelines,
+        guidelineDrafts,
+        guidelinesLoading,
+        saveGuidelineDraft,
+        publishGuideline,
+        unpublishGuideline,
+        uploadGuidelineAttachment
       }}
     >
       {children}

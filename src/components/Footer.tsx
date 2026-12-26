@@ -126,6 +126,7 @@ export const Footer: React.FC<FooterProps> = ({ onOpenAdminLogin }) => {
                 { tab: 'archive', key: 'nav_archive', label: 'Archives' },
                 { tab: 'aims', key: 'nav_aims', label: 'Aims & Scope' },
                 { tab: 'guidelines', key: 'nav_guidelines', label: 'Author Guidelines' },
+                { tab: 'submission-guidelines', key: 'nav_submission_guidelines', label: 'Submission Guidelines' },
                 { tab: 'editorial', key: 'nav_editorial', label: 'Editorial Board' },
                 { tab: 'reviewers', key: 'nav_reviewers', label: 'Reviewers' },
                 { tab: 'downloads', key: 'nav_downloads', label: 'Downloads' },

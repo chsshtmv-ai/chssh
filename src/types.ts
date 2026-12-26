@@ -744,3 +744,81 @@ export interface CurrentIssuePageConfig {
   lastUpdated?: string;
   updatedBy?: string;
 }
+
+// ============================================================================
+// Dynamic Guidelines Management System (Single Source of Truth in Firestore)
+// ============================================================================
+
+export type GuidelineSlug =
+  | 'author_guidelines'
+  | 'submission_guidelines'
+  | 'publication_ethics'
+  | 'manuscript_template';
+
+export type GuidelineStatus = 'draft' | 'published' | 'unpublished';
+
+export type GuidelineBlockType =
+  | 'paragraph'
+  | 'subheading'
+  | 'numbered_list'
+  | 'bullet_list'
+  | 'table'
+  | 'callout'
+  | 'links';
+
+export interface GuidelineTableRow {
+  cells: string[];
+}
+
+export interface GuidelineLinkItem {
+  id: string;
+  label: string;
+  url: string;
+  description?: string;
+}
+
+export interface GuidelineBlock {
+  id: string;
+  type: GuidelineBlockType;
+  text?: string;
+  items?: string[];
+  tableHeaders?: string[];
+  tableRows?: GuidelineTableRow[];
+  links?: GuidelineLinkItem[];
+}
+
+export interface GuidelineSection {
+  id: string;
+  heading: string;
+  order: number;
+  blocks: GuidelineBlock[];
+}
+
+export interface GuidelineAttachment {
+  id: string;
+  title: string;
+  description?: string;
+  fileName: string;
+  fileSize?: string;
+  fileType?: string;
+  downloadURL?: string;
+  storagePath?: string;
+  assetSlotId?: string;
+  uploadedAt: string;
+}
+
+export interface GuidelineDocument {
+  id: GuidelineSlug;
+  slug: GuidelineSlug;
+  title: string;
+  subtitle?: string;
+  badge?: string;
+  status: GuidelineStatus;
+  sections: GuidelineSection[];
+  attachments: GuidelineAttachment[];
+  updatedAt: string;
+  publishedAt?: string;
+  updatedBy?: string;
+  version?: number;
+}
+
