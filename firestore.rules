@@ -172,5 +172,78 @@ service cloud.firestore {
                             && isValidGuidelineDoc(request.resource.data, guidelineId);
       allow delete: if isChsshAdmin();
     }
+
+    // Publisher Consent Image URL validator (Firebase Storage URL, lossless data URL, or chunked reference)
+    function isValidPublisherConsentImageUrl(url) {
+      return url is string && url.size() > 0 && (
+        (url.size() <= 2048 && url.matches('^https?://.*')) ||
+        (url.size() <= 900000 && url.matches('^data:image/(jpeg|jpg|png|webp);base64,.*')) ||
+        (url.size() <= 200 && url.matches('^firestore_chunked://.*'))
+      );
+    }
+
+    // Publisher Consent Image validation helper
+    function isValidPublisherConsentDoc(data, docId) {
+      return docId == 'active'
+        && data.keys().hasAll(['id', 'imageUrl', 'fileName', 'status', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'imageUrl', 'storagePath', 'storageType', 'totalParts', 'chunkPrefix',
+          'fileName', 'fileSize', 'mimeType', 'status', 'updatedAt', 'publishedAt', 'updatedBy'
+        ])
+        && data.id == docId
+        && isValidPublisherConsentImageUrl(data.imageUrl)
+        && (!('storagePath' in data) || (data.storagePath is string && data.storagePath.size() <= 500))
+        && (!('storageType' in data) || data.storageType in ['firebase_storage', 'firestore_cloud'])
+        && (!('totalParts' in data) || (data.totalParts is int && data.totalParts >= 1 && data.totalParts <= 30))
+        && (!('chunkPrefix' in data) || (data.chunkPrefix is string && data.chunkPrefix.size() <= 120))
+        && data.fileName is string && data.fileName.size() > 0 && data.fileName.size() <= 300
+        && (!('fileSize' in data) || (data.fileSize is string && data.fileSize.size() <= 40))
+        && (!('mimeType' in data) || (data.mimeType is string && data.mimeType.size() <= 100))
+        && data.status in ['draft', 'published', 'unpublished']
+        && data.updatedAt is string && data.updatedAt.size() <= 80
+        && (!('publishedAt' in data) || (data.publishedAt is string && data.publishedAt.size() <= 80))
+        && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 160));
+    }
+
+    function isValidPublisherConsentChunk(data) {
+      return data.keys().hasAll(['index', 'chunk', 'prefix', 'status', 'updatedAt'])
+        && data.keys().hasOnly(['index', 'chunk', 'prefix', 'status', 'updatedAt'])
+        && data.index is int && data.index >= 0 && data.index < 30
+        && data.chunk is string && data.chunk.size() > 0 && data.chunk.size() <= 800000
+        && data.prefix is string && data.prefix.size() > 0 && data.prefix.size() <= 120
+        && data.status in ['draft', 'published', 'unpublished']
+        && data.updatedAt is string && data.updatedAt.size() <= 80;
+    }
+
+    // Published Publisher Consent Letter Image:
+    // - Public visitors can ONLY read the record when status == 'published'.
+    // - Unpublished records are immediately hidden from public visitors.
+    match /publisher_consent/{docId} {
+      allow get: if docId == 'active'
+                 && ((resource != null && resource.data.status == 'published') || isChsshAdmin());
+      allow list: if resource.data.status == 'published' || isChsshAdmin();
+      allow create, update: if isChsshAdmin()
+                            && isValidPublisherConsentDoc(request.resource.data, docId);
+      allow delete: if isChsshAdmin() && docId == 'active';
+    }
+
+    // Private Publisher Consent Image Draft / Preview:
+    // - Strictly restricted to verified chsshtmv@gmail.com (never publicly readable).
+    match /publisher_consent_drafts/{docId} {
+      allow read: if isChsshAdmin();
+      allow create, update: if isChsshAdmin()
+                            && isValidPublisherConsentDoc(request.resource.data, docId);
+      allow delete: if isChsshAdmin() && docId == 'active';
+    }
+
+    // Lossless Publisher Consent Image Chunks (used only if original image > 600KB & Firebase Storage unavailable):
+    // - Public visitors can ONLY read chunks marked 'published'.
+    match /publisher_consent_chunks/{chunkId} {
+      allow get: if (resource != null && resource.data.status == 'published') || isChsshAdmin();
+      allow list: if resource.data.status == 'published' || isChsshAdmin();
+      allow create, update: if isChsshAdmin()
+                            && isValidPublisherConsentChunk(request.resource.data);
+      allow delete: if isChsshAdmin();
+    }
   }
 }

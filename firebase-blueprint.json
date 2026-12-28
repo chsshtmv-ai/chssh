@@ -256,6 +256,40 @@
         "version": { "type": "number" }
       },
       "required": ["id", "slug", "title", "status", "sections", "attachments", "updatedAt"]
+    },
+    "PublisherConsentImage": {
+      "title": "PublisherConsentImage",
+      "description": "Original signed and sealed Publisher Consent Letter image stored unmodified in Firebase Storage or lossless Firestore cloud fallback",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "enum": ["active"] },
+        "imageUrl": { "type": "string", "maxLength": 900000 },
+        "storagePath": { "type": "string", "maxLength": 500 },
+        "storageType": { "type": "string", "enum": ["firebase_storage", "firestore_cloud"] },
+        "totalParts": { "type": "number" },
+        "chunkPrefix": { "type": "string", "maxLength": 120 },
+        "fileName": { "type": "string", "maxLength": 300 },
+        "fileSize": { "type": "string", "maxLength": 40 },
+        "mimeType": { "type": "string", "maxLength": 100 },
+        "status": { "type": "string", "enum": ["draft", "published", "unpublished"] },
+        "updatedAt": { "type": "string", "maxLength": 80 },
+        "publishedAt": { "type": "string", "maxLength": 80 },
+        "updatedBy": { "type": "string", "maxLength": 160 }
+      },
+      "required": ["id", "imageUrl", "fileName", "status", "updatedAt"]
+    },
+    "PublisherConsentImageChunk": {
+      "title": "PublisherConsentImageChunk",
+      "description": "Lossless base64 chunk for large unmodified Publisher Consent Letter images when Firebase Storage is unavailable",
+      "type": "object",
+      "properties": {
+        "index": { "type": "number" },
+        "chunk": { "type": "string", "maxLength": 800000 },
+        "prefix": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["draft", "published", "unpublished"] },
+        "updatedAt": { "type": "string", "maxLength": 80 }
+      },
+      "required": ["index", "chunk", "prefix", "status", "updatedAt"]
     }
   },
   "firestore": {
@@ -318,6 +352,18 @@
     "/guideline_drafts/{guidelineId}": {
       "schema": "GuidelineDocument",
       "description": "Private working drafts of journal guidelines strictly restricted to the administrator"
+    },
+    "/publisher_consent/{docId}": {
+      "schema": "PublisherConsentImage",
+      "description": "Published Publisher Consent Letter image reference publicly readable only when status == 'published'"
+    },
+    "/publisher_consent_drafts/{docId}": {
+      "schema": "PublisherConsentImage",
+      "description": "Private admin draft/preview of the Publisher Consent Letter image strictly restricted to the administrator"
+    },
+    "/publisher_consent_chunks/{chunkId}": {
+      "schema": "PublisherConsentImageChunk",
+      "description": "Lossless base64 chunks for large Publisher Consent Letter images; publicly readable only when status == 'published'"
     }
   }
 }

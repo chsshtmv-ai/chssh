@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
-import { JournalContent, Article, EditorialMember, AdvisoryBoardMember, ArticleStatus, JournalUploadedAsset, Reviewer, AuthorAccount, JournalPalette, JournalVolume, JournalIssue, CmsRevision, Discipline, SubjectTrack, CurrentIssuePageConfig, GuidelineDocument, GuidelineSlug, GuidelineAttachment } from '../types';
+import { JournalContent, Article, EditorialMember, AdvisoryBoardMember, ArticleStatus, JournalUploadedAsset, Reviewer, AuthorAccount, JournalPalette, JournalVolume, JournalIssue, CmsRevision, Discipline, SubjectTrack, CurrentIssuePageConfig, GuidelineDocument, GuidelineSlug, GuidelineAttachment, PublisherConsentImageRecord } from '../types';
 import { initialJournalContent } from '../data/defaultContent';
 import { initialArticles, initialEditorialBoard } from '../data/defaultArticles';
 import { initialAdvisoryBoard } from '../data/defaultAdvisoryBoard';
@@ -14,16 +14,27 @@ import { db, firebaseConfig, auth } from '../lib/firebase';
 import {
   collection,
   doc,
-  onSnapshot,
+  getDoc,
+  getDocs,
   setDoc,
   updateDoc,
   deleteDoc,
   writeBatch,
   deleteField,
   query,
-  where
+  where,
+  limit
 } from 'firebase/firestore';
 import { uploadGuidelineAttachmentFile } from '../utils/guidelineUtils';
+import {
+  uploadPublisherConsentImageToStorage,
+  deleteOldPublisherConsentImageFromStorage,
+  updatePublisherConsentChunksStatus,
+  deletePublisherConsentChunks,
+  resolvePublisherConsentImageRecord,
+  isFirestoreQuotaError,
+  formatConsentFirebaseError
+} from '../services/publisherConsentService';
 import {
   saveOriginalManuscriptFile,
   getOriginalManuscriptFile,
@@ -352,6 +363,13 @@ interface JournalContextType {
     title?: string,
     description?: string
   ) => Promise<{ success: boolean; attachment?: GuidelineAttachment; error?: string }>;
+  // Publisher Consent Letter Image (Firebase Storage + Published-Only Firestore)
+  publishedConsentImage: PublisherConsentImageRecord | null;
+  adminConsentImage: PublisherConsentImageRecord | null;
+  draftConsentImage: PublisherConsentImageRecord | null;
+  uploadPublisherConsentImage: (file: File) => Promise<{ success: boolean; record?: PublisherConsentImageRecord; error?: string }>;
+  publishPublisherConsentImage: (record?: PublisherConsentImageRecord) => Promise<{ success: boolean; error?: string }>;
+  unpublishPublisherConsentImage: () => Promise<{ success: boolean; error?: string }>;
 }
 
 const JournalContext = createContext<JournalContextType | undefined>(undefined);
@@ -821,6 +839,11 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [guidelineDrafts, setGuidelineDrafts] = useState<Partial<Record<GuidelineSlug, GuidelineDocument>>>({});
   const [guidelinesLoading, setGuidelinesLoading] = useState<boolean>(true);
 
+  // Publisher Consent Letter Image State (Published-only public + Admin draft/live)
+  const [publishedConsentImage, setPublishedConsentImage] = useState<PublisherConsentImageRecord | null>(null);
+  const [adminConsentImage, setAdminConsentImage] = useState<PublisherConsentImageRecord | null>(null);
+  const [draftConsentImage, setDraftConsentImage] = useState<PublisherConsentImageRecord | null>(null);
+
   const [currentIssueConfig, setCurrentIssueConfig] = useState<CurrentIssuePageConfig>(() => {
     try {
       const saved = localStorage.getItem('chssh_current_issue_config');
@@ -1194,213 +1217,74 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
     };
   }, []);
 
+  // Quota-efficient one-time bounded Firestore load for public journal data
+  // (avoids unbounded collection listeners such as journal_assets PDF chunks that exhaust free daily read units)
   useEffect(() => {
-    let unsubscribeContent: (() => void) | undefined;
-    let unsubscribeArticles: (() => void) | undefined;
-    let unsubscribeEditorial: (() => void) | undefined;
-    let unsubscribeAdvisory: (() => void) | undefined;
-    let unsubscribeReviewers: (() => void) | undefined;
-    let unsubscribeSettings: (() => void) | undefined;
-    let unsubscribeSmsSettings: (() => void) | undefined;
-    let unsubscribeThemeSettings: (() => void) | undefined;
-    let unsubscribeAssets: (() => void) | undefined;
-    let unsubscribeJournalAssets: (() => void) | undefined;
-    let unsubscribeAuthors: (() => void) | undefined;
-    let unsubscribeVolumes: (() => void) | undefined;
-    let unsubscribeIssues: (() => void) | undefined;
-    let unsubscribeDisciplines: (() => void) | undefined;
-    let unsubscribeTracks: (() => void) | undefined;
-    let unsubscribeCurrentIssue: (() => void) | undefined;
+    let cancelled = false;
+    let quotaNotified = false;
 
-    try {
-      const contentDocRef = doc(db, 'journal_content', 'main');
-      unsubscribeContent = onSnapshot(
-        contentDocRef,
-        async (snap) => {
-          if (snap.exists()) {
-            if (snap.metadata.hasPendingWrites || Object.keys(pendingContentWrites.current).length > 0) {
-              return;
-            }
-            const data = snap.data() as JournalContent;
+    const handleReadError = (label: string, error: unknown) => {
+      if (isFirestoreQuotaError(error)) {
+        if (!quotaNotified) {
+          quotaNotified = true;
+          console.warn(
+            'Firestore daily free-tier read quota reached. Displaying cached/default journal content until quota resets at midnight Pacific or the database is upgraded.'
+          );
+          setFirebaseStatus('error');
+        }
+        return;
+      }
+      console.warn(`Firestore ${label} load note:`, (error as { message?: string })?.message || error);
+    };
+
+    const loadPublicData = async () => {
+      try {
+        const [
+          contentRes,
+          assetsRes,
+          currentIssueRes,
+          themeRes,
+          articlesRes,
+          editorialRes,
+          volumesRes,
+          issuesRes,
+          disciplinesRes,
+          tracksRes,
+          guidelinesRes,
+          consentRes
+        ] = await Promise.allSettled([
+          getDoc(doc(db, 'journal_content', 'main')),
+          getDoc(doc(db, 'journal_content', 'assets')),
+          getDoc(doc(db, 'journal_content', 'current_issue')),
+          getDoc(doc(db, 'app_settings', 'theme')),
+          getDocs(query(collection(db, 'articles'), limit(150))),
+          getDocs(query(collection(db, 'editorial_board'), limit(100))),
+          getDocs(query(collection(db, 'journal_volumes'), limit(50))),
+          getDocs(query(collection(db, 'journal_issues'), limit(100))),
+          getDocs(query(collection(db, 'disciplines'), limit(50))),
+          getDocs(query(collection(db, 'subject_tracks'), limit(200))),
+          getDocs(query(collection(db, 'guidelines'), where('status', '==', 'published'), limit(10))),
+          getDocs(query(collection(db, 'publisher_consent'), where('status', '==', 'published'), limit(1)))
+        ]);
+
+        if (cancelled) return;
+
+        let anyConnected = false;
+
+        if (contentRes.status === 'fulfilled') {
+          anyConnected = true;
+          if (contentRes.value.exists() && Object.keys(pendingContentWrites.current).length === 0) {
+            const data = contentRes.value.data() as JournalContent;
             setContent(prev => sanitizeContent({ ...prev, ...data }));
-            setFirebaseStatus('connected');
-            setLastSyncedAt(new Date());
-          } else if (!isContentSeeded.current) {
-            isContentSeeded.current = true;
-            try {
-              await setDoc(contentDocRef, {
-                ...cleanForFirestore(initialJournalContent),
-                updatedAt: new Date().toISOString()
-              });
-              setFirebaseStatus('connected');
-              setLastSyncedAt(new Date());
-            } catch (err) {
-              console.warn('Seeding initial journal content to Firestore:', err);
-            }
           }
-        },
-        (error) => {
-          console.warn('Firestore content listener note:', error.message);
-          setFirebaseStatus('error');
+        } else {
+          handleReadError('content', contentRes.reason);
         }
-      );
 
-      const articlesColRef = collection(db, 'articles');
-      unsubscribeArticles = onSnapshot(
-        articlesColRef,
-        (snap) => {
-          if (!snap.empty) {
-            const remoteArticles: Article[] = [];
-            snap.forEach((docItem) => {
-              const art = docItem.data() as Article;
-              remoteArticles.push({ ...art, id: docItem.id || art.id });
-            });
-            remoteArticles.sort((a, b) => {
-              const dateA = new Date(a.submissionDate || a.publishedDate || '').getTime() || 0;
-              const dateB = new Date(b.submissionDate || b.publishedDate || '').getTime() || 0;
-              return dateB - dateA;
-            });
-            setArticles(remoteArticles);
-          } else {
-            setArticles(initialArticles);
-          }
-          setFirebaseStatus('connected');
-          setLastSyncedAt(new Date());
-        },
-        (error) => {
-          console.error('Firestore articles listener error:', error.message);
-          setFirebaseStatus('error');
-        }
-      );
-
-      const editorialColRef = collection(db, 'editorial_board');
-      unsubscribeEditorial = onSnapshot(
-        editorialColRef,
-        (snap) => {
-          if (!snap.empty) {
-            const remoteMembers: EditorialMember[] = [];
-            snap.forEach((docItem) => {
-              remoteMembers.push(docItem.data() as EditorialMember);
-            });
-            setEditorialBoard(remoteMembers);
-          } else {
-            setEditorialBoard(prev => (prev.length > 0 ? prev : initialEditorialBoard));
-          }
-          setFirebaseStatus('connected');
-          setLastSyncedAt(new Date());
-        },
-        (error) => {
-          console.warn('Firestore editorial listener note:', error.message);
-          setFirebaseStatus('connected');
-        }
-      );
-
-      const advisoryColRef = collection(db, 'advisory_board');
-      unsubscribeAdvisory = onSnapshot(
-        advisoryColRef,
-        (snap) => {
-          if (!snap.empty) {
-            const remoteMembers: AdvisoryBoardMember[] = [];
-            snap.forEach((docItem) => {
-              remoteMembers.push(docItem.data() as AdvisoryBoardMember);
-            });
-            remoteMembers.sort((a, b) => (a.order || 99) - (b.order || 99));
-            setAdvisoryBoard(remoteMembers);
-          } else {
-            setAdvisoryBoard(prev => (prev.length > 0 ? prev : initialAdvisoryBoard));
-          }
-          setFirebaseStatus('connected');
-          setLastSyncedAt(new Date());
-        },
-        (error) => {
-          console.warn('Firestore advisory listener note:', error.message);
-          setFirebaseStatus('connected');
-        }
-      );
-
-      const settingsDocRef = doc(db, 'app_settings', 'security');
-      unsubscribeSettings = onSnapshot(
-        settingsDocRef,
-        async (snap) => {
-          if (snap.exists()) {
-            const data = snap.data();
-            if (data.adminPassword) {
-              const remotePass = data.adminPassword;
-              setAdminPassword(remotePass);
-              safeLocalStorageSet('chssh_admin_password', remotePass);
-            }
-            if (data.adminPhone) {
-              setAdminPhone(data.adminPhone);
-              safeLocalStorageSet('chssh_admin_phone', data.adminPhone);
-            }
-          } else {
-            try {
-              await setDoc(settingsDocRef, {
-                adminPassword: adminPassword || '323741',
-                adminPhone: adminPhone || '+91-9708669600',
-                updatedAt: new Date().toISOString()
-              }, { merge: true });
-            } catch (err) {
-              console.warn('Initializing security settings in Firestore:', err);
-            }
-          }
-        },
-        (error) => {
-          console.warn('Firestore settings listener note:', error.message);
-        }
-      );
-
-      const smsSettingsDocRef = doc(db, 'app_settings', 'sms_gateway');
-      unsubscribeSmsSettings = onSnapshot(
-        smsSettingsDocRef,
-        async (snap) => {
-          if (snap.exists()) {
-            const data = snap.data() as Partial<SmsGatewayConfig>;
-            setSmsConfig((prev) => {
-              const merged = { ...prev, ...data };
-              saveStoredSmsConfig(merged);
-              return merged;
-            });
-          } else {
-            try {
-              await setDoc(smsSettingsDocRef, {
-                ...DEFAULT_SMS_CONFIG,
-                updatedAt: new Date().toISOString(),
-              }, { merge: true });
-            } catch (err) {
-              console.warn('Initializing SMS settings in Firestore:', err);
-            }
-          }
-        },
-        (error) => {
-          console.warn('Firestore SMS settings listener note:', error.message);
-        }
-      );
-
-      const themeDocRef = doc(db, 'app_settings', 'theme');
-      unsubscribeThemeSettings = onSnapshot(
-        themeDocRef,
-        (snap) => {
-          if (snap.exists()) {
-            const data = snap.data();
-            if (data.palette && ['oxford', 'cambridge', 'cypress', 'prussian'].includes(data.palette)) {
-              setPaletteState(data.palette);
-              document.documentElement.setAttribute('data-palette', data.palette);
-              safeLocalStorageSet('chssh_palette', data.palette);
-            }
-          }
-        },
-        (error) => {
-          console.warn('Firestore theme listener note:', error.message);
-        }
-      );
-
-      const assetsDocRef = doc(db, 'journal_content', 'assets');
-      unsubscribeAssets = onSnapshot(
-        assetsDocRef,
-        async (snap) => {
-          if (snap.exists() && snap.data().assets) {
-            const remoteAssets = snap.data().assets as Record<string, JournalUploadedAsset>;
+        if (assetsRes.status === 'fulfilled') {
+          anyConnected = true;
+          if (assetsRes.value.exists() && assetsRes.value.data().assets) {
+            const remoteAssets = assetsRes.value.data().assets as Record<string, JournalUploadedAsset>;
             setUploadedAssets(prev => {
               const merged = { ...prev };
               Object.entries(remoteAssets).forEach(([k, item]) => {
@@ -1415,204 +1299,18 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
               });
               return merged;
             });
-            setFirebaseStatus('connected');
-            setLastSyncedAt(new Date());
-          }
-        },
-        (error) => {
-          console.warn('Firestore assets listener note:', error.message);
-        }
-      );
-
-      const journalAssetsColRef = collection(db, 'journal_assets');
-      unsubscribeJournalAssets = onSnapshot(
-        journalAssetsColRef,
-        (snap) => {
-          if (!snap.empty) {
-            const remoteMap: Record<string, JournalUploadedAsset> = {};
-            snap.forEach((docItem) => {
-              remoteMap[docItem.id] = docItem.data() as JournalUploadedAsset;
-            });
-            setUploadedAssets(prev => {
-              const merged = { ...prev };
-              Object.entries(remoteMap).forEach(([k, item]) => {
-                merged[k] = {
-                  ...item,
-                  downloadURL: item.downloadURL || prev[k]?.downloadURL,
-                  fileUrl: item.downloadURL || item.fileUrl || prev[k]?.fileUrl,
-                  storagePath: item.storagePath || prev[k]?.storagePath,
-                  status: item.status || prev[k]?.status || (item.downloadURL ? 'active' : undefined),
-                  fileDataUrl: item.fileDataUrl || prev[k]?.fileDataUrl
-                };
-              });
-              return merged;
-            });
-            setFirebaseStatus('connected');
           } else {
             setUploadedAssets(prev => (Object.keys(prev).length > 0 ? prev : initialJournalAssets));
           }
-        },
-        (error) => {
-          console.warn('Firestore journal_assets listener note:', error.message);
+        } else {
+          handleReadError('assets', assetsRes.reason);
         }
-      );
 
-      const reviewersColRef = collection(db, 'reviewers');
-      unsubscribeReviewers = onSnapshot(
-        reviewersColRef,
-        (snap) => {
-          if (!snap.empty) {
-            const remoteReviewers: Reviewer[] = [];
-            snap.forEach((docItem) => {
-              remoteReviewers.push(docItem.data() as Reviewer);
-            });
-            setReviewers(remoteReviewers);
-          } else {
-            setReviewers(prev => (prev.length > 0 ? prev : initialReviewers));
-          }
-          setFirebaseStatus('connected');
-          setLastSyncedAt(new Date());
-        },
-        (error) => {
-          console.warn('Firestore reviewers listener note:', error.message);
-        }
-      );
-
-      const authorsColRef = collection(db, 'author_accounts');
-      unsubscribeAuthors = onSnapshot(
-        authorsColRef,
-        (snap) => {
-          if (!snap.empty) {
-            const remoteAuthors: AuthorAccount[] = [];
-            snap.forEach((docItem) => {
-              remoteAuthors.push(docItem.data() as AuthorAccount);
-            });
-            setAuthorAccounts(remoteAuthors);
-          } else {
-            setAuthorAccounts([]);
-          }
-          setFirebaseStatus('connected');
-          setLastSyncedAt(new Date());
-        },
-        (error) => {
-          console.warn('Firestore author_accounts listener note:', error.message);
-        }
-      );
-
-      const volumesColRef = collection(db, 'journal_volumes');
-      unsubscribeVolumes = onSnapshot(
-        volumesColRef,
-        (snap) => {
-          if (!snap.empty) {
-            const remoteVolumes: JournalVolume[] = [];
-            snap.forEach((docItem) => {
-              remoteVolumes.push(docItem.data() as JournalVolume);
-            });
-            remoteVolumes.sort((a, b) => b.volumeNumber - a.volumeNumber);
-            setVolumes(remoteVolumes);
-          } else {
-            setVolumes(initialVolumes);
-          }
-        },
-        (error) => {
-          console.warn('Firestore journal_volumes listener note:', error.message);
-        }
-      );
-
-      const issuesColRef = collection(db, 'journal_issues');
-      unsubscribeIssues = onSnapshot(
-        issuesColRef,
-        (snap) => {
-          if (!snap.empty) {
-            const remoteIssues: JournalIssue[] = [];
-            snap.forEach((docItem) => {
-              remoteIssues.push(docItem.data() as JournalIssue);
-            });
-            remoteIssues.sort((a, b) => {
-              if (b.volumeNumber !== a.volumeNumber) return b.volumeNumber - a.volumeNumber;
-              return b.issueNumber - a.issueNumber;
-            });
-            setIssues(remoteIssues);
-          } else {
-            setIssues(initialIssues);
-          }
-        },
-        (error) => {
-          console.warn('Firestore journal_issues listener note:', error.message);
-        }
-      );
-
-      const disciplinesColRef = collection(db, 'disciplines');
-      unsubscribeDisciplines = onSnapshot(
-        disciplinesColRef,
-        async (snap) => {
-          if (!snap.empty) {
-            const remote: Discipline[] = [];
-            snap.forEach((docItem) => {
-              const d = docItem.data() as Discipline;
-              remote.push({ ...d, id: docItem.id || d.id });
-            });
-            remote.sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
-            setDisciplines(remote);
-            safeLocalStorageSet('chssh_disciplines', JSON.stringify(remote));
-          } else {
-            setDisciplines(initialDisciplines);
-            try {
-              const batch = writeBatch(db);
-              initialDisciplines.forEach((d) => {
-                const docRef = doc(db, 'disciplines', d.id);
-                batch.set(docRef, cleanForFirestore(d));
-              });
-              await batch.commit();
-            } catch (err) {
-              console.warn('Seeding initial disciplines:', err);
-            }
-          }
-        },
-        (error) => {
-          console.warn('Firestore disciplines listener note:', error.message);
-        }
-      );
-
-      const tracksColRef = collection(db, 'subject_tracks');
-      unsubscribeTracks = onSnapshot(
-        tracksColRef,
-        async (snap) => {
-          if (!snap.empty) {
-            const remote: SubjectTrack[] = [];
-            snap.forEach((docItem) => {
-              const t = docItem.data() as SubjectTrack;
-              remote.push({ ...t, id: docItem.id || t.id });
-            });
-            remote.sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
-            setSubjectTracks(remote);
-            safeLocalStorageSet('chssh_subject_tracks', JSON.stringify(remote));
-          } else {
-            setSubjectTracks(initialSubjectTracks);
-            try {
-              const batch = writeBatch(db);
-              initialSubjectTracks.forEach((t) => {
-                const docRef = doc(db, 'subject_tracks', t.id);
-                batch.set(docRef, cleanForFirestore(t));
-              });
-              await batch.commit();
-            } catch (err) {
-              console.warn('Seeding initial subject tracks:', err);
-            }
-          }
-        },
-        (error) => {
-          console.warn('Firestore subject tracks listener note:', error.message);
-        }
-      );
-
-      const currentIssueDocRef = doc(db, 'journal_content', 'current_issue');
-      unsubscribeCurrentIssue = onSnapshot(
-        currentIssueDocRef,
-        (snap) => {
-          if (snap.exists()) {
-            const data = snap.data() as CurrentIssuePageConfig;
-            setCurrentIssueConfig(prev => ({
+        if (currentIssueRes.status === 'fulfilled') {
+          anyConnected = true;
+          if (currentIssueRes.value.exists()) {
+            const data = currentIssueRes.value.data() as CurrentIssuePageConfig;
+            setCurrentIssueConfig({
               ...defaultCurrentIssueConfig,
               ...data,
               header: { ...defaultCurrentIssueConfig.header, ...(data.header || {}) },
@@ -1624,115 +1322,324 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
               },
               footer: { ...defaultCurrentIssueConfig.footer, ...(data.footer || {}) },
               pageAppearance: { ...defaultCurrentIssueConfig.pageAppearance, ...(data.pageAppearance || {}) }
-            }));
+            });
             safeLocalStorageSet('chssh_current_issue_config', JSON.stringify(data));
           } else {
             setCurrentIssueConfig(defaultCurrentIssueConfig);
           }
-        },
-        (error) => {
-          console.warn('Firestore current_issue config listener note:', error.message);
+        } else {
+          handleReadError('current_issue', currentIssueRes.reason);
         }
-      );
-    } catch (e) {
-      console.warn('Firebase initialization error:', e);
-      setFirebaseStatus('error');
-    }
+
+        if (themeRes.status === 'fulfilled' && themeRes.value.exists()) {
+          anyConnected = true;
+          const data = themeRes.value.data();
+          if (data.palette && ['oxford', 'cambridge', 'cypress', 'prussian'].includes(data.palette)) {
+            setPaletteState(data.palette);
+            document.documentElement.setAttribute('data-palette', data.palette);
+            safeLocalStorageSet('chssh_palette', data.palette);
+          }
+        } else if (themeRes.status === 'rejected') {
+          handleReadError('theme', themeRes.reason);
+        }
+
+        if (articlesRes.status === 'fulfilled') {
+          anyConnected = true;
+          if (!articlesRes.value.empty) {
+            const remoteArticles: Article[] = [];
+            articlesRes.value.forEach((docItem) => {
+              const art = docItem.data() as Article;
+              remoteArticles.push({ ...art, id: docItem.id || art.id });
+            });
+            remoteArticles.sort((a, b) => {
+              const dateA = new Date(a.submissionDate || a.publishedDate || '').getTime() || 0;
+              const dateB = new Date(b.submissionDate || b.publishedDate || '').getTime() || 0;
+              return dateB - dateA;
+            });
+            setArticles(remoteArticles);
+          } else {
+            setArticles(initialArticles);
+          }
+        } else {
+          handleReadError('articles', articlesRes.reason);
+        }
+
+        if (editorialRes.status === 'fulfilled') {
+          anyConnected = true;
+          if (!editorialRes.value.empty) {
+            const remoteMembers: EditorialMember[] = [];
+            editorialRes.value.forEach((docItem) => {
+              remoteMembers.push(docItem.data() as EditorialMember);
+            });
+            setEditorialBoard(remoteMembers);
+          } else {
+            setEditorialBoard(prev => (prev.length > 0 ? prev : initialEditorialBoard));
+          }
+        } else {
+          handleReadError('editorial_board', editorialRes.reason);
+        }
+
+        if (volumesRes.status === 'fulfilled') {
+          anyConnected = true;
+          if (!volumesRes.value.empty) {
+            const remoteVolumes: JournalVolume[] = [];
+            volumesRes.value.forEach((docItem) => {
+              remoteVolumes.push(docItem.data() as JournalVolume);
+            });
+            remoteVolumes.sort((a, b) => b.volumeNumber - a.volumeNumber);
+            setVolumes(remoteVolumes);
+          } else {
+            setVolumes(initialVolumes);
+          }
+        } else {
+          handleReadError('journal_volumes', volumesRes.reason);
+        }
+
+        if (issuesRes.status === 'fulfilled') {
+          anyConnected = true;
+          if (!issuesRes.value.empty) {
+            const remoteIssues: JournalIssue[] = [];
+            issuesRes.value.forEach((docItem) => {
+              remoteIssues.push(docItem.data() as JournalIssue);
+            });
+            remoteIssues.sort((a, b) => {
+              if (b.volumeNumber !== a.volumeNumber) return b.volumeNumber - a.volumeNumber;
+              return b.issueNumber - a.issueNumber;
+            });
+            setIssues(remoteIssues);
+          } else {
+            setIssues(initialIssues);
+          }
+        } else {
+          handleReadError('journal_issues', issuesRes.reason);
+        }
+
+        if (disciplinesRes.status === 'fulfilled') {
+          anyConnected = true;
+          if (!disciplinesRes.value.empty) {
+            const remote: Discipline[] = [];
+            disciplinesRes.value.forEach((docItem) => {
+              const d = docItem.data() as Discipline;
+              remote.push({ ...d, id: docItem.id || d.id });
+            });
+            remote.sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
+            setDisciplines(remote);
+            safeLocalStorageSet('chssh_disciplines', JSON.stringify(remote));
+          } else {
+            setDisciplines(initialDisciplines);
+          }
+        } else {
+          handleReadError('disciplines', disciplinesRes.reason);
+        }
+
+        if (tracksRes.status === 'fulfilled') {
+          anyConnected = true;
+          if (!tracksRes.value.empty) {
+            const remote: SubjectTrack[] = [];
+            tracksRes.value.forEach((docItem) => {
+              const t = docItem.data() as SubjectTrack;
+              remote.push({ ...t, id: docItem.id || t.id });
+            });
+            remote.sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
+            setSubjectTracks(remote);
+            safeLocalStorageSet('chssh_subject_tracks', JSON.stringify(remote));
+          } else {
+            setSubjectTracks(initialSubjectTracks);
+          }
+        } else {
+          handleReadError('subject_tracks', tracksRes.reason);
+        }
+
+        if (guidelinesRes.status === 'fulfilled') {
+          anyConnected = true;
+          const next: Partial<Record<GuidelineSlug, GuidelineDocument>> = {};
+          guidelinesRes.value.forEach((docSnap) => {
+            const data = docSnap.data() as GuidelineDocument;
+            if (data && data.status === 'published' && data.slug) {
+              next[data.slug] = { ...data, id: data.slug };
+            }
+          });
+          setPublishedGuidelines(next);
+        } else {
+          handleReadError('guidelines', guidelinesRes.reason);
+        }
+        setGuidelinesLoading(false);
+
+        if (consentRes.status === 'fulfilled') {
+          anyConnected = true;
+          if (!consentRes.value.empty) {
+            const data = consentRes.value.docs[0].data() as PublisherConsentImageRecord;
+            if (data && data.status === 'published' && data.imageUrl) {
+              const resolved = await resolvePublisherConsentImageRecord({ ...data, id: 'active' });
+              if (!cancelled) setPublishedConsentImage(resolved);
+            } else {
+              setPublishedConsentImage(null);
+            }
+          } else {
+            setPublishedConsentImage(null);
+          }
+        } else {
+          handleReadError('publisher_consent', consentRes.reason);
+        }
+
+        if (anyConnected && !quotaNotified) {
+          setFirebaseStatus('connected');
+          setLastSyncedAt(new Date());
+        }
+      } catch (e) {
+        if (!cancelled) {
+          handleReadError('initial sync', e);
+        }
+      }
+    };
+
+    loadPublicData();
 
     return () => {
-      if (unsubscribeContent) unsubscribeContent();
-      if (unsubscribeArticles) unsubscribeArticles();
-      if (unsubscribeEditorial) unsubscribeEditorial();
-      if (unsubscribeAdvisory) unsubscribeAdvisory();
-      if (unsubscribeReviewers) unsubscribeReviewers();
-      if (unsubscribeSettings) unsubscribeSettings();
-      if (unsubscribeSmsSettings) unsubscribeSmsSettings();
-      if (unsubscribeThemeSettings) unsubscribeThemeSettings();
-      if (unsubscribeAssets) unsubscribeAssets();
-      if (unsubscribeJournalAssets) unsubscribeJournalAssets();
-      if (unsubscribeAuthors) unsubscribeAuthors();
-      if (unsubscribeVolumes) unsubscribeVolumes();
-      if (unsubscribeIssues) unsubscribeIssues();
-      if (unsubscribeDisciplines) unsubscribeDisciplines();
-      if (unsubscribeTracks) unsubscribeTracks();
-      if (unsubscribeCurrentIssue) unsubscribeCurrentIssue();
+      cancelled = true;
     };
   }, []);
 
-  // Real-time public listener for PUBLISHED dynamic guidelines ONLY (enforces published-only Firestore rule)
-  useEffect(() => {
-    const publishedQuery = query(
-      collection(db, 'guidelines'),
-      where('status', '==', 'published')
-    );
-
-    const unsubscribe = onSnapshot(
-      publishedQuery,
-      (snap) => {
-        const next: Partial<Record<GuidelineSlug, GuidelineDocument>> = {};
-        snap.forEach((docSnap) => {
-          const data = docSnap.data() as GuidelineDocument;
-          if (data && data.status === 'published' && data.slug) {
-            next[data.slug] = { ...data, id: data.slug };
-          }
-        });
-        setPublishedGuidelines(next);
-        setGuidelinesLoading(false);
-      },
-      (error) => {
-        console.warn('Firestore published guidelines listener note:', error.message);
-        setGuidelinesLoading(false);
-      }
-    );
-
-    return () => unsubscribe();
-  }, []);
-
-  // Admin-only real-time listeners for all guidelines (including unpublished) and private working drafts
+  // Admin-only bounded Firestore load (private security/SMS settings, reviewers, authors, guidelines & consent drafts)
   useEffect(() => {
     if (!isAdmin) {
       setAdminGuidelines({});
       setGuidelineDrafts({});
+      setAdminConsentImage(null);
+      setDraftConsentImage(null);
       return;
     }
 
-    const unsubAllGuidelines = onSnapshot(
-      collection(db, 'guidelines'),
-      (snap) => {
+    let cancelled = false;
+
+    const loadAdminData = async () => {
+      const [
+        securityRes,
+        smsRes,
+        reviewersRes,
+        authorsRes,
+        advisoryRes,
+        allGuidelinesRes,
+        guidelineDraftsRes,
+        liveConsentRes,
+        draftConsentRes
+      ] = await Promise.allSettled([
+        getDoc(doc(db, 'app_settings', 'security')),
+        getDoc(doc(db, 'app_settings', 'sms_gateway')),
+        getDocs(query(collection(db, 'reviewers'), limit(100))),
+        getDocs(query(collection(db, 'author_accounts'), limit(200))),
+        getDocs(query(collection(db, 'advisory_board'), limit(50))),
+        getDocs(query(collection(db, 'guidelines'), limit(10))),
+        getDocs(query(collection(db, 'guideline_drafts'), limit(10))),
+        getDoc(doc(db, 'publisher_consent', 'active')),
+        getDoc(doc(db, 'publisher_consent_drafts', 'active'))
+      ]);
+
+      if (cancelled) return;
+
+      if (securityRes.status === 'fulfilled' && securityRes.value.exists()) {
+        const data = securityRes.value.data();
+        if (data.adminPassword) {
+          setAdminPassword(data.adminPassword);
+          safeLocalStorageSet('chssh_admin_password', data.adminPassword);
+        }
+        if (data.adminPhone) {
+          setAdminPhone(data.adminPhone);
+          safeLocalStorageSet('chssh_admin_phone', data.adminPhone);
+        }
+      }
+
+      if (smsRes.status === 'fulfilled' && smsRes.value.exists()) {
+        const data = smsRes.value.data() as Partial<SmsGatewayConfig>;
+        setSmsConfig((prev) => {
+          const merged = { ...prev, ...data };
+          saveStoredSmsConfig(merged);
+          return merged;
+        });
+      }
+
+      if (reviewersRes.status === 'fulfilled') {
+        if (!reviewersRes.value.empty) {
+          const remoteReviewers: Reviewer[] = [];
+          reviewersRes.value.forEach((docItem) => {
+            remoteReviewers.push(docItem.data() as Reviewer);
+          });
+          setReviewers(remoteReviewers);
+        } else {
+          setReviewers(prev => (prev.length > 0 ? prev : initialReviewers));
+        }
+      }
+
+      if (authorsRes.status === 'fulfilled') {
+        if (!authorsRes.value.empty) {
+          const remoteAuthors: AuthorAccount[] = [];
+          authorsRes.value.forEach((docItem) => {
+            remoteAuthors.push(docItem.data() as AuthorAccount);
+          });
+          setAuthorAccounts(remoteAuthors);
+        }
+      }
+
+      if (advisoryRes.status === 'fulfilled' && !advisoryRes.value.empty) {
+        const remoteMembers: AdvisoryBoardMember[] = [];
+        advisoryRes.value.forEach((docItem) => {
+          remoteMembers.push(docItem.data() as AdvisoryBoardMember);
+        });
+        remoteMembers.sort((a, b) => (a.order || 99) - (b.order || 99));
+        setAdvisoryBoard(remoteMembers);
+      }
+
+      if (allGuidelinesRes.status === 'fulfilled') {
         const next: Partial<Record<GuidelineSlug, GuidelineDocument>> = {};
-        snap.forEach((docSnap) => {
+        allGuidelinesRes.value.forEach((docSnap) => {
           const data = docSnap.data() as GuidelineDocument;
           if (data && data.slug) {
             next[data.slug] = { ...data, id: data.slug };
           }
         });
         setAdminGuidelines(next);
-      },
-      (error) => {
-        console.warn('Firestore admin guidelines listener note:', error.message);
       }
-    );
 
-    const unsubDrafts = onSnapshot(
-      collection(db, 'guideline_drafts'),
-      (snap) => {
+      if (guidelineDraftsRes.status === 'fulfilled') {
         const next: Partial<Record<GuidelineSlug, GuidelineDocument>> = {};
-        snap.forEach((docSnap) => {
+        guidelineDraftsRes.value.forEach((docSnap) => {
           const data = docSnap.data() as GuidelineDocument;
           if (data && data.slug) {
             next[data.slug] = { ...data, id: data.slug };
           }
         });
         setGuidelineDrafts(next);
-      },
-      (error) => {
-        console.warn('Firestore guideline drafts listener note:', error.message);
       }
-    );
+
+      if (liveConsentRes.status === 'fulfilled') {
+        if (liveConsentRes.value.exists()) {
+          const raw = { ...(liveConsentRes.value.data() as PublisherConsentImageRecord), id: 'active' as const };
+          const resolved = await resolvePublisherConsentImageRecord(raw);
+          if (!cancelled) setAdminConsentImage(resolved);
+        } else {
+          setAdminConsentImage(null);
+        }
+      }
+
+      if (draftConsentRes.status === 'fulfilled') {
+        if (draftConsentRes.value.exists()) {
+          const raw = { ...(draftConsentRes.value.data() as PublisherConsentImageRecord), id: 'active' as const };
+          const resolved = await resolvePublisherConsentImageRecord(raw);
+          if (!cancelled) setDraftConsentImage(resolved);
+        } else {
+          setDraftConsentImage(null);
+        }
+      }
+    };
+
+    loadAdminData().catch((err) => {
+      if (!isFirestoreQuotaError(err)) {
+        console.warn('Firestore admin data load note:', err?.message || err);
+      }
+    });
 
     return () => {
-      unsubAllGuidelines();
-      unsubDrafts();
+      cancelled = true;
     };
   }, [isAdmin]);
 
@@ -2060,46 +1967,47 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
       (currentUser.emailVerified ?? true)
     );
 
-    // Only attach draft and revision history listeners when authenticated as authorized admin in Firebase Auth
+    // Only load draft and recent revision history once when authenticated as authorized admin
     if (!isAdmin || !isAuthorizedGoogleAdmin) return;
 
-    let unsubDraft: (() => void) | undefined;
-    let unsubRevisions: (() => void) | undefined;
+    let cancelled = false;
 
-    try {
-      const draftDocRef = doc(db, 'journal_content', 'draft');
-      unsubDraft = onSnapshot(draftDocRef, (snap) => {
-        if (snap.exists()) {
-          const draftData = snap.data() as JournalContent;
-          setDraftContent(prev => sanitizeContent({ ...initialJournalContent, ...draftData }));
+    const loadAdminDraftAndRevisions = async () => {
+      try {
+        const [draftSnap, revSnap] = await Promise.allSettled([
+          getDoc(doc(db, 'journal_content', 'draft')),
+          getDocs(query(collection(db, 'cms_revisions'), limit(20)))
+        ]);
+
+        if (cancelled) return;
+
+        if (draftSnap.status === 'fulfilled' && draftSnap.value.exists()) {
+          const draftData = draftSnap.value.data() as JournalContent;
+          setDraftContent(() => sanitizeContent({ ...initialJournalContent, ...draftData }));
           if (draftData.updatedAt) {
             setLastDraftSavedAt(draftData.updatedAt);
           }
         }
-      }, (err) => {
-        console.warn('Draft snapshot note:', err.message);
-      });
 
-      const revColRef = collection(db, 'cms_revisions');
-      unsubRevisions = onSnapshot(revColRef, (snap) => {
-        if (!snap.empty) {
+        if (revSnap.status === 'fulfilled' && !revSnap.value.empty) {
           const revList: CmsRevision[] = [];
-          snap.forEach(d => {
+          revSnap.value.forEach(d => {
             revList.push(d.data() as CmsRevision);
           });
           revList.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
           setCmsRevisions(revList);
         }
-      }, (err) => {
-        console.warn('Revisions snapshot note:', err.message);
-      });
-    } catch (e) {
-      console.warn('Admin CMS listeners error:', e);
-    }
+      } catch (e) {
+        if (!isFirestoreQuotaError(e)) {
+          console.warn('Admin CMS load note:', e);
+        }
+      }
+    };
+
+    loadAdminDraftAndRevisions();
 
     return () => {
-      if (unsubDraft) unsubDraft();
-      if (unsubRevisions) unsubRevisions();
+      cancelled = true;
     };
   }, [isAdmin, adminUser]);
 
@@ -5004,10 +4912,11 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
     try {
       const payload = buildCleanGuidelinePayload(draft, 'draft');
       await setDoc(doc(db, 'guideline_drafts', draft.slug), payload);
+      setGuidelineDrafts(prev => ({ ...prev, [draft.slug]: payload }));
       return { success: true };
     } catch (err: any) {
       console.error('Error saving guideline draft:', err);
-      return { success: false, error: err?.message || 'Failed to save draft to Firestore.' };
+      return { success: false, error: formatConsentFirebaseError(err, 'Failed to save draft to Firestore.') };
     }
   };
 
@@ -5034,10 +4943,13 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
       batch.set(doc(db, 'guidelines', docToPublish.slug), payload);
       batch.set(doc(db, 'guideline_drafts', docToPublish.slug), payload);
       await batch.commit();
+      setAdminGuidelines(prev => ({ ...prev, [docToPublish.slug]: payload }));
+      setGuidelineDrafts(prev => ({ ...prev, [docToPublish.slug]: payload }));
+      setPublishedGuidelines(prev => ({ ...prev, [docToPublish.slug]: payload }));
       return { success: true };
     } catch (err: any) {
       console.error('Error publishing guideline:', err);
-      return { success: false, error: err?.message || 'Failed to publish guideline to Firestore.' };
+      return { success: false, error: formatConsentFirebaseError(err, 'Failed to publish guideline to Firestore.') };
     }
   };
 
@@ -5059,10 +4971,17 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
       batch.set(doc(db, 'guidelines', slug), payload);
       batch.set(doc(db, 'guideline_drafts', slug), payload);
       await batch.commit();
+      setAdminGuidelines(prev => ({ ...prev, [slug]: payload }));
+      setGuidelineDrafts(prev => ({ ...prev, [slug]: payload }));
+      setPublishedGuidelines(prev => {
+        const next = { ...prev };
+        delete next[slug];
+        return next;
+      });
       return { success: true };
     } catch (err: any) {
       console.error('Error unpublishing guideline:', err);
-      return { success: false, error: err?.message || 'Failed to unpublish guideline.' };
+      return { success: false, error: formatConsentFirebaseError(err, 'Failed to unpublish guideline.') };
     }
   };
 
@@ -5081,6 +5000,202 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
     } catch (err: any) {
       console.error('Error uploading guideline attachment:', err);
       return { success: false, error: err?.message || 'File upload failed.' };
+    }
+  };
+
+  // Publisher Consent Letter Image Management (Strictly Admin-Protected)
+  const buildCleanConsentPayload = (
+    input: PublisherConsentImageRecord,
+    status: PublisherConsentImageRecord['status'],
+    publishedAt?: string
+  ): PublisherConsentImageRecord => {
+    const now = new Date().toISOString();
+    const firestoreImageUrl =
+      input.totalParts && input.chunkPrefix
+        ? `firestore_chunked://${input.chunkPrefix}`
+        : input.imageUrl.trim();
+
+    const payload: PublisherConsentImageRecord = {
+      id: 'active',
+      imageUrl: firestoreImageUrl,
+      fileName: input.fileName.trim(),
+      status,
+      updatedAt: now,
+      updatedBy: CHSSH_ADMIN_EMAIL
+    };
+    if (input.storagePath) payload.storagePath = input.storagePath;
+    if (input.storageType) payload.storageType = input.storageType;
+    if (input.totalParts) payload.totalParts = input.totalParts;
+    if (input.chunkPrefix) payload.chunkPrefix = input.chunkPrefix;
+    if (input.fileSize) payload.fileSize = input.fileSize;
+    if (input.mimeType) payload.mimeType = input.mimeType;
+    if (publishedAt || input.publishedAt) {
+      payload.publishedAt = publishedAt || input.publishedAt;
+    }
+    return cleanForFirestore(payload);
+  };
+
+  const uploadPublisherConsentImage = async (
+    file: File
+  ): Promise<{ success: boolean; record?: PublisherConsentImageRecord; error?: string }> => {
+    if (!assertAdmin('uploadPublisherConsentImage')) {
+      return { success: false, error: 'Unauthorized: Verified CHSSH administrator sign-in required.' };
+    }
+    try {
+      const previousDraft = draftConsentImage;
+      const liveRecord = adminConsentImage;
+
+      const uploaded = await uploadPublisherConsentImageToStorage(file);
+      const draftRecord = buildCleanConsentPayload(
+        {
+          id: 'active',
+          imageUrl: uploaded.imageUrl,
+          storagePath: uploaded.storagePath,
+          storageType: uploaded.storageType,
+          totalParts: uploaded.totalParts,
+          chunkPrefix: uploaded.chunkPrefix,
+          fileName: uploaded.fileName,
+          fileSize: uploaded.fileSize,
+          mimeType: uploaded.mimeType,
+          status: 'draft',
+          updatedAt: new Date().toISOString()
+        },
+        'draft'
+      );
+
+      await setDoc(doc(db, 'publisher_consent_drafts', 'active'), draftRecord);
+
+      const resolvedDraft: PublisherConsentImageRecord = {
+        ...draftRecord,
+        imageUrl: uploaded.resolvedImageUrl
+      };
+      setDraftConsentImage(resolvedDraft);
+
+      // Clean up superseded unreferenced draft storage file or chunks (never delete currently live image)
+      if (
+        previousDraft?.storagePath &&
+        previousDraft.storagePath !== uploaded.storagePath &&
+        previousDraft.storagePath !== liveRecord?.storagePath
+      ) {
+        deleteOldPublisherConsentImageFromStorage(previousDraft.storagePath).catch(() => {});
+      }
+      if (
+        previousDraft?.chunkPrefix &&
+        previousDraft.totalParts &&
+        previousDraft.chunkPrefix !== uploaded.chunkPrefix &&
+        previousDraft.chunkPrefix !== liveRecord?.chunkPrefix
+      ) {
+        deletePublisherConsentChunks(previousDraft.chunkPrefix, previousDraft.totalParts).catch(() => {});
+      }
+
+      return { success: true, record: resolvedDraft };
+    } catch (err: any) {
+      console.error('Error uploading Publisher Consent image:', err);
+      return {
+        success: false,
+        error: formatConsentFirebaseError(err, 'Failed to upload Publisher Consent Letter image.')
+      };
+    }
+  };
+
+  const publishPublisherConsentImage = async (
+    record?: PublisherConsentImageRecord
+  ): Promise<{ success: boolean; error?: string }> => {
+    if (!assertAdmin('publishPublisherConsentImage')) {
+      return { success: false, error: 'Unauthorized: Verified CHSSH administrator sign-in required.' };
+    }
+    const source = record || draftConsentImage || adminConsentImage;
+    if (!source || !source.imageUrl) {
+      return { success: false, error: 'Please upload a Publisher Consent Letter image before publishing.' };
+    }
+
+    try {
+      const previousLive = adminConsentImage;
+      const now = new Date().toISOString();
+      const publishedPayload = buildCleanConsentPayload(source, 'published', now);
+
+      if (publishedPayload.chunkPrefix && publishedPayload.totalParts) {
+        await updatePublisherConsentChunksStatus(
+          publishedPayload.chunkPrefix,
+          publishedPayload.totalParts,
+          'published'
+        );
+      }
+
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'publisher_consent', 'active'), publishedPayload);
+      batch.set(doc(db, 'publisher_consent_drafts', 'active'), publishedPayload);
+      await batch.commit();
+
+      const resolvedPublished: PublisherConsentImageRecord = {
+        ...publishedPayload,
+        imageUrl: source.imageUrl
+      };
+      setAdminConsentImage(resolvedPublished);
+      setDraftConsentImage(resolvedPublished);
+      setPublishedConsentImage(resolvedPublished);
+
+      if (previousLive?.storagePath && previousLive.storagePath !== publishedPayload.storagePath) {
+        deleteOldPublisherConsentImageFromStorage(previousLive.storagePath).catch(() => {});
+      }
+      if (
+        previousLive?.chunkPrefix &&
+        previousLive.totalParts &&
+        previousLive.chunkPrefix !== publishedPayload.chunkPrefix
+      ) {
+        deletePublisherConsentChunks(previousLive.chunkPrefix, previousLive.totalParts).catch(() => {});
+      }
+
+      return { success: true };
+    } catch (err: any) {
+      console.error('Error publishing Publisher Consent image:', err);
+      return {
+        success: false,
+        error: formatConsentFirebaseError(err, 'Failed to publish Publisher Consent image.')
+      };
+    }
+  };
+
+  const unpublishPublisherConsentImage = async (): Promise<{ success: boolean; error?: string }> => {
+    if (!assertAdmin('unpublishPublisherConsentImage')) {
+      return { success: false, error: 'Unauthorized: Verified CHSSH administrator sign-in required.' };
+    }
+    const source = adminConsentImage || draftConsentImage || publishedConsentImage;
+    if (!source || !source.imageUrl) {
+      return { success: false, error: 'No Publisher Consent image found to unpublish.' };
+    }
+
+    try {
+      const unpublishedPayload = buildCleanConsentPayload(source, 'unpublished');
+
+      if (unpublishedPayload.chunkPrefix && unpublishedPayload.totalParts) {
+        await updatePublisherConsentChunksStatus(
+          unpublishedPayload.chunkPrefix,
+          unpublishedPayload.totalParts,
+          'unpublished'
+        );
+      }
+
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'publisher_consent', 'active'), unpublishedPayload);
+      batch.set(doc(db, 'publisher_consent_drafts', 'active'), unpublishedPayload);
+      await batch.commit();
+
+      const resolvedUnpublished: PublisherConsentImageRecord = {
+        ...unpublishedPayload,
+        imageUrl: source.imageUrl
+      };
+      setAdminConsentImage(resolvedUnpublished);
+      setDraftConsentImage(resolvedUnpublished);
+      setPublishedConsentImage(null);
+
+      return { success: true };
+    } catch (err: any) {
+      console.error('Error unpublishing Publisher Consent image:', err);
+      return {
+        success: false,
+        error: formatConsentFirebaseError(err, 'Failed to unpublish Publisher Consent image.')
+      };
     }
   };
 
@@ -5253,7 +5368,13 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
         saveGuidelineDraft,
         publishGuideline,
         unpublishGuideline,
-        uploadGuidelineAttachment
+        uploadGuidelineAttachment,
+        publishedConsentImage,
+        adminConsentImage,
+        draftConsentImage,
+        uploadPublisherConsentImage,
+        publishPublisherConsentImage,
+        unpublishPublisherConsentImage
       }}
     >
       {children}

@@ -13,9 +13,6 @@ import {
   ArrowRight,
   Calendar,
   Globe,
-  FileText,
-  Download,
-  ExternalLink,
   Mail,
   Phone,
   MapPin,
@@ -23,7 +20,7 @@ import {
 } from 'lucide-react';
 
 export const AboutJournalView: React.FC = () => {
-  const { content, uploadedAssets, setActiveTab, setAdminActiveSubTab, isAdmin } = useJournal();
+  const { content, publishedConsentImage, setActiveTab, setAdminActiveSubTab, isAdmin } = useJournal();
 
   const scopeAreas = useMemo(() => {
     const raw = (content.aims_scope_areas || '').trim();
@@ -35,22 +32,9 @@ export const AboutJournalView: React.FC = () => {
     return lines.length >= 6 ? lines : OFFICIAL_AIMS_SCOPE_AREAS;
   }, [content.aims_scope_areas]);
 
-  // Check for Admin-Approved Publisher Consent Letter
-  const consentAsset = useMemo(
-    () =>
-      Object.values(uploadedAssets || {}).find(
-        (a) =>
-          (a.id === 'publisher_consent' || a.category === 'publisher_consent') &&
-          a.status !== 'inactive' &&
-          a.status !== 'archived' &&
-          Boolean(a.downloadURL || a.fileUrl)
-      ),
-    [uploadedAssets]
-  );
-
-  const consentUrl =
-    content.publisher_consent_public === 'true'
-      ? content.publisher_consent_url?.trim() || consentAsset?.downloadURL || consentAsset?.fileUrl || ''
+  const publishedConsentImageUrl =
+    publishedConsentImage?.status === 'published' && publishedConsentImage.imageUrl
+      ? publishedConsentImage.imageUrl
       : '';
 
   const journalInfoRows = [
@@ -428,40 +412,19 @@ export const AboutJournalView: React.FC = () => {
               </div>
             </div>
 
-            {/* Admin-Approved Signed Publisher Consent Letter (Shown only when uploaded & approved) */}
-            {consentUrl && (
-              <div className="pt-4 border-t border-stone-200 dark:border-stone-700 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5 text-xs">
-                  <FileText className="w-4 h-4 text-[#1c355e] dark:text-sky-400 shrink-0" />
-                  <div>
-                    <div className="font-bold text-stone-900 dark:text-stone-100">
-                      {content.publisher_consent_filename || 'Signed Publisher Consent Letter'}
-                    </div>
-                    <div className="text-[11px] text-stone-500">
-                      Official Publisher Authorization Document
-                    </div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <a
-                    href={consentUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-stone-900 border border-stone-300 dark:border-stone-700 text-[#1c355e] dark:text-sky-300 hover:bg-stone-100 dark:hover:bg-stone-800"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    <span>Preview</span>
-                  </a>
-                  <a
-                    href={consentUrl}
-                    download={content.publisher_consent_filename || 'CHSSH-Publisher-Consent-Letter.pdf'}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-[#1c355e] hover:bg-[#102344] text-white"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>Download PDF</span>
-                  </a>
+            {/* Published Original Publisher Consent Letter Image */}
+            {publishedConsentImageUrl && (
+              <div className="pt-5 border-t border-stone-200 dark:border-stone-700 space-y-3">
+                <h3 className="font-serif text-base sm:text-lg font-bold text-stone-900 dark:text-stone-100">
+                  Publisher Consent and Declaration
+                </h3>
+                <div className="bg-white rounded-xl border border-stone-200 shadow-sm p-3 sm:p-6">
+                  <img
+                    src={publishedConsentImageUrl}
+                    alt="Publisher Consent and Declaration"
+                    className="w-full h-auto max-w-3xl mx-auto block object-contain"
+                    loading="lazy"
+                  />
                 </div>
               </div>
             )}

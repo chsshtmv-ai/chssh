@@ -822,3 +822,20 @@ export interface GuidelineDocument {
   version?: number;
 }
 
+export interface PublisherConsentImageRecord {
+  id: 'active';
+  imageUrl: string;
+  storagePath?: string;
+  storageType?: 'firebase_storage' | 'firestore_cloud';
+  totalParts?: number;
+  chunkPrefix?: string;
+  fileName: string;
+  fileSize?: string;
+  mimeType?: string;
+  status: 'draft' | 'published' | 'unpublished';
+  updatedAt: string;
+  publishedAt?: string;
+  updatedBy?: string;
+}
+
+

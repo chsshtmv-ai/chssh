@@ -899,7 +899,7 @@ export const AdminPanel: React.FC = () => {
                   { id: 'issn', label: 'ISSN Audit & PDF Template' },
                   { id: 'general', label: 'General Settings' },
                   { id: 'journal_info', label: 'Journal Info' },
-                  { id: 'publisher', label: 'Publisher & Consent PDF' },
+                  { id: 'publisher', label: 'Publisher & Consent Image' },
                   { id: 'home', label: 'Homepage' },
                   { id: 'about', label: 'About Journal' },
                   { id: 'aims', label: 'Aims & Scope' },

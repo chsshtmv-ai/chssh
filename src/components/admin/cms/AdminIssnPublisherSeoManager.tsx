@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { useJournal } from '../../../context/JournalContext';
 import { OFFICIAL_JOURNAL_TITLE, initialJournalContent } from '../../../data/defaultContent';
 import { ImageUploadField } from '../ImageUploadField';
-import { validatePdfFile } from '../../../services/pdfStorageService';
+import { validatePublisherConsentImageFile } from '../../../services/publisherConsentService';
 import {
   Settings,
   Building2,
@@ -16,9 +16,10 @@ import {
   CheckCircle2,
   AlertTriangle,
   UploadCloud,
-  FileText,
-  ExternalLink,
-  Download,
+  Image as ImageIcon,
+  Eye,
+  EyeOff,
+  Globe,
   ArrowUp,
   ArrowDown,
   RotateCcw,
@@ -80,11 +81,17 @@ export const AdminIssnPublisherSeoManager: React.FC<{ mode: IssnCmsMode }> = ({ 
     editorialBoard,
     articles,
     issues,
-    uploadedAssets,
-    uploadPdfAsset
+    adminConsentImage,
+    draftConsentImage,
+    uploadPublisherConsentImage,
+    publishPublisherConsentImage,
+    unpublishPublisherConsentImage
   } = useJournal();
 
   const [consentUploading, setConsentUploading] = useState(false);
+  const [consentActionLoading, setConsentActionLoading] = useState<'publish' | 'unpublish' | null>(null);
+  const [showConsentPreview, setShowConsentPreview] = useState(true);
+  const [previewSource, setPreviewSource] = useState<'draft' | 'live'>('draft');
   const [consentMsg, setConsentMsg] = useState<string | null>(null);
   const [consentError, setConsentError] = useState<string | null>(null);
   const [syncAppliedMsg, setSyncAppliedMsg] = useState<string | null>(null);
@@ -125,38 +132,81 @@ export const AdminIssnPublisherSeoManager: React.FC<{ mode: IssnCmsMode }> = ({ 
     updateDraftContentText('footer_useful_links_json', JSON.stringify(links));
   };
 
-  // Upload Signed Publisher Consent Letter PDF
-  const handleConsentUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Upload Original Publisher Consent Letter Image (any filename; validated by actual image bytes & size)
+  const handleConsentImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setConsentError(null);
     setConsentMsg(null);
 
-    const validation = validatePdfFile(file);
+    const validation = await validatePublisherConsentImageFile(file);
     if (!validation.valid) {
-      setConsentError(validation.error || 'Please upload a valid PDF file.');
+      setConsentError(validation.error || 'Please upload a valid JPG, JPEG, PNG, or WEBP image.');
       e.target.value = '';
       return;
     }
 
     setConsentUploading(true);
     try {
-      const result = await uploadPdfAsset(
-        file,
-        'publisher_consent',
-        'Signed Publisher Consent Letter',
-        'Official signed consent letter from the publisher for ISSN compliance'
-      );
-      if (result?.downloadURL) {
-        updateDraftContentText('publisher_consent_url', result.downloadURL);
-        updateDraftContentText('publisher_consent_filename', file.name);
-        setConsentMsg('Publisher Consent Letter uploaded to Firebase Storage. Click "Publish Changes" above to save to live site.');
+      const result = await uploadPublisherConsentImage(file);
+      if (result.success) {
+        setPreviewSource('draft');
+        setShowConsentPreview(true);
+        const displayFileName = result.record?.fileName || file.name || 'image';
+        setConsentMsg(
+          `Uploaded "${displayFileName}" as a draft. Inspect the preview below, then click "Publish Image" to display it live on About the Journal → Publisher Information.`
+        );
+      } else {
+        setConsentError(result.error || 'Failed to upload Publisher Consent Letter image.');
       }
     } catch (err: any) {
-      setConsentError(err?.message || 'Failed to upload Publisher Consent Letter PDF.');
+      setConsentError(err?.message || 'Failed to upload Publisher Consent Letter image.');
     } finally {
       setConsentUploading(false);
       e.target.value = '';
+    }
+  };
+
+  const handlePublishConsentImage = async () => {
+    setConsentError(null);
+    setConsentMsg(null);
+    setConsentActionLoading('publish');
+    try {
+      const source = draftConsentImage || adminConsentImage || undefined;
+      const result = await publishPublisherConsentImage(source);
+      if (result.success) {
+        setPreviewSource('live');
+        setShowConsentPreview(true);
+        setConsentMsg(
+          'Publisher Consent Letter image is now published live under About the Journal → Publisher Information.'
+        );
+      } else {
+        setConsentError(result.error || 'Failed to publish Publisher Consent Letter image.');
+      }
+    } catch (err: any) {
+      setConsentError(err?.message || 'Failed to publish Publisher Consent Letter image.');
+    } finally {
+      setConsentActionLoading(null);
+    }
+  };
+
+  const handleUnpublishConsentImage = async () => {
+    setConsentError(null);
+    setConsentMsg(null);
+    setConsentActionLoading('unpublish');
+    try {
+      const result = await unpublishPublisherConsentImage();
+      if (result.success) {
+        setConsentMsg(
+          'Publisher Consent Letter image has been unpublished and hidden from the public website. You can republish or upload a replacement anytime.'
+        );
+      } else {
+        setConsentError(result.error || 'Failed to unpublish Publisher Consent Letter image.');
+      }
+    } catch (err: any) {
+      setConsentError(err?.message || 'Failed to unpublish Publisher Consent Letter image.');
+    } finally {
+      setConsentActionLoading(null);
     }
   };
 
@@ -234,12 +284,16 @@ export const AdminIssnPublisherSeoManager: React.FC<{ mode: IssnCmsMode }> = ({ 
           : 'Confirm exact Publisher Name, Organisation, Designation, and Postal Address in Publisher Information.'
       },
       {
-        label: 'Signed Publisher Consent Letter (Optional Public Display)',
-        ok: Boolean(draftContent.publisher_consent_url || uploadedAssets?.publisher_consent?.downloadURL),
+        label: 'Signed Publisher Consent Letter Image',
+        ok: adminConsentImage?.status === 'published' && Boolean(adminConsentImage.imageUrl),
         detail:
-          draftContent.publisher_consent_url || uploadedAssets?.publisher_consent?.downloadURL
-            ? `Uploaded (${draftContent.publisher_consent_public === 'true' ? 'Publicly Visible' : 'Stored Privately'})`
-            : 'Not yet uploaded — upload in Publisher Information when ready.'
+          adminConsentImage?.status === 'published' && adminConsentImage.imageUrl
+            ? `Published Live (${adminConsentImage.fileName})`
+            : draftConsentImage?.imageUrl
+            ? `Draft uploaded (${draftConsentImage.fileName}) — publish it in Publisher & Consent Image.`
+            : adminConsentImage?.status === 'unpublished'
+            ? `Unpublished (${adminConsentImage.fileName}) — hidden from public visitors.`
+            : 'Not yet uploaded — upload original image in Publisher & Consent Image.'
       },
       {
         label: 'Editorial Board — 5+ Official Institutional Profile URLs',
@@ -267,7 +321,7 @@ export const AdminIssnPublisherSeoManager: React.FC<{ mode: IssnCmsMode }> = ({ 
         detail: `${issues.length} issue(s) and ${publishedPapersCount} published article(s) preserved in Firestore.`
       }
     ];
-  }, [draftContent, editorialBoard, articles, issues, uploadedAssets]);
+  }, [draftContent, editorialBoard, articles, issues, adminConsentImage, draftConsentImage]);
 
   // =========================================================================
   // 1. GENERAL SETTINGS
@@ -574,11 +628,48 @@ export const AdminIssnPublisherSeoManager: React.FC<{ mode: IssnCmsMode }> = ({ 
   }
 
   // =========================================================================
-  // 3. PUBLISHER INFORMATION & SIGNED CONSENT LETTER
+  // 3. PUBLISHER INFORMATION & PUBLISHER CONSENT IMAGE
   // =========================================================================
   if (mode === 'publisher') {
-    const activeConsentUrl =
-      draftContent.publisher_consent_url || uploadedAssets?.publisher_consent?.downloadURL || '';
+    const isLivePublished =
+      adminConsentImage?.status === 'published' && Boolean(adminConsentImage.imageUrl);
+    const hasPendingDraft =
+      Boolean(draftConsentImage?.imageUrl) &&
+      (!isLivePublished || draftConsentImage?.imageUrl !== adminConsentImage?.imageUrl);
+    const hasAnyImage = Boolean(draftConsentImage?.imageUrl || adminConsentImage?.imageUrl);
+
+    const previewRecord =
+      hasPendingDraft && isLivePublished
+        ? previewSource === 'live'
+          ? adminConsentImage
+          : draftConsentImage
+        : draftConsentImage?.imageUrl
+        ? draftConsentImage
+        : adminConsentImage;
+
+    const statusBadge = hasPendingDraft
+      ? {
+          label: isLivePublished ? 'New Replacement Draft Ready' : 'Draft Uploaded (Not Yet Public)',
+          classes:
+            'bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-300 border-amber-200 dark:border-amber-800'
+        }
+      : isLivePublished
+      ? {
+          label: 'Published Live on Website',
+          classes:
+            'bg-emerald-100 text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+        }
+      : adminConsentImage?.status === 'unpublished'
+      ? {
+          label: 'Unpublished (Hidden from Public)',
+          classes:
+            'bg-stone-200 text-stone-800 dark:bg-stone-800 dark:text-stone-300 border-stone-300 dark:border-stone-700'
+        }
+      : {
+          label: 'No Image Uploaded',
+          classes:
+            'bg-stone-100 text-stone-600 dark:bg-stone-850 dark:text-stone-400 border-stone-200 dark:border-stone-700'
+        };
 
     return (
       <div className="space-y-6">
@@ -667,80 +758,207 @@ export const AdminIssnPublisherSeoManager: React.FC<{ mode: IssnCmsMode }> = ({ 
           </div>
         </div>
 
-        {/* Signed Publisher Consent Letter Upload */}
-        <div className="bg-white dark:bg-stone-900 rounded-xl p-6 border border-stone-200 dark:border-stone-800 shadow-xs space-y-4">
-          <div className="flex items-center justify-between gap-3 border-b border-stone-100 dark:border-stone-800 pb-3">
+        {/* Publisher Consent Image Management (Original Unmodified Letter Image) */}
+        <div className="bg-white dark:bg-stone-900 rounded-xl p-6 border border-stone-200 dark:border-stone-800 shadow-xs space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 dark:border-stone-800 pb-3">
             <div className="flex items-center gap-2 text-stone-900 dark:text-stone-100 font-serif font-bold text-base">
-              <FileText className="w-5 h-5 text-emerald-700 dark:text-emerald-400" />
-              <h3>Signed Publisher Consent Letter (PDF)</h3>
+              <ImageIcon className="w-5 h-5 text-emerald-700 dark:text-emerald-400" />
+              <h3>Publisher Consent Image</h3>
             </div>
-            <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
-              <input
-                type="checkbox"
-                checked={draftContent.publisher_consent_public === 'true'}
-                onChange={(e) =>
-                  updateDraftContentText('publisher_consent_public', e.target.checked ? 'true' : 'false')
-                }
-                className="rounded border-stone-300"
-              />
-              <span>Show Publicly on About Page</span>
-            </label>
+            <span
+              className={`text-[11px] font-semibold px-2.5 py-1 rounded-md border ${statusBadge.classes}`}
+            >
+              {statusBadge.label}
+            </span>
           </div>
 
+          <p className="text-xs text-stone-600 dark:text-stone-400 leading-relaxed">
+            Upload any valid signed and sealed Publisher Consent Letter image in{' '}
+            <strong>JPG, JPEG, PNG, or WEBP</strong> format with <strong>any filename</strong> (spaces,
+            brackets, hyphens, underscores, numbers, and special characters are all supported without
+            renaming). The image is stored in its original aspect ratio without cropping or alteration,
+            using a unique internal storage filename while preserving your original filename as metadata.
+            Only a <strong>Published</strong> image is visible to public visitors under{' '}
+            <strong>About the Journal &rarr; Publisher Information</strong> with the heading{' '}
+            <strong>&ldquo;Publisher Consent and Declaration&rdquo;</strong> and no download or print buttons.
+          </p>
+
           {consentError && (
-            <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-xs text-red-700 dark:text-red-300">
-              {consentError}
-            </div>
-          )}
-          {consentMsg && (
-            <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-800 dark:text-emerald-200">
-              {consentMsg}
+            <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-xs text-red-700 dark:text-red-300 flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{consentError}</span>
             </div>
           )}
 
-          <div className="flex flex-wrap items-center gap-3">
-            <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#1c355e] hover:bg-[#102344] text-white text-xs font-bold cursor-pointer shadow-xs transition">
+          {consentMsg && (
+            <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-xs text-emerald-800 dark:text-emerald-200 flex items-start gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{consentMsg}</span>
+            </div>
+          )}
+
+          {/* Action Controls: Upload/Replace, Preview Toggle, Publish/Update, Unpublish */}
+          <div className="flex flex-wrap items-center gap-2.5">
+            <label
+              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#1c355e] hover:bg-[#102344] text-white text-xs font-bold cursor-pointer shadow-xs transition touch-manipulation ${
+                consentUploading || consentActionLoading !== null ? 'opacity-60 pointer-events-none' : ''
+              }`}
+            >
               {consentUploading ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
                 <UploadCloud className="w-4 h-4" />
               )}
-              <span>{consentUploading ? 'Uploading PDF...' : 'Upload Signed Consent Letter (PDF)'}</span>
+              <span>
+                {consentUploading
+                  ? 'Uploading Original Image...'
+                  : hasAnyImage
+                  ? 'Upload Replacement Image'
+                  : 'Upload Consent Letter Image'}
+              </span>
               <input
                 type="file"
-                accept=".pdf,application/pdf"
-                className="hidden"
-                disabled={consentUploading}
-                onChange={handleConsentUpload}
+                accept="image/jpeg,image/png,image/webp,image/*"
+                className="sr-only"
+                disabled={consentUploading || consentActionLoading !== null}
+                onChange={handleConsentImageUpload}
               />
             </label>
 
-            {activeConsentUrl && (
-              <>
-                <a
-                  href={activeConsentUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-stone-200 dark:border-stone-700 text-xs font-semibold text-[#1c355e] dark:text-sky-300 hover:bg-stone-50 dark:hover:bg-stone-800"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  <span>Preview Consent PDF</span>
-                </a>
-                <a
-                  href={activeConsentUrl}
-                  download={draftContent.publisher_consent_filename || 'CHSSH-Publisher-Consent-Letter.pdf'}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>Download</span>
-                </a>
-              </>
+            {hasAnyImage && (
+              <button
+                type="button"
+                onClick={() => setShowConsentPreview((prev) => !prev)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-stone-200 dark:border-stone-700 text-xs font-semibold text-stone-700 dark:text-stone-200 hover:bg-stone-50 dark:hover:bg-stone-800 transition cursor-pointer"
+              >
+                {showConsentPreview ? (
+                  <>
+                    <EyeOff className="w-3.5 h-3.5" />
+                    <span>Hide Preview</span>
+                  </>
+                ) : (
+                  <>
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>Preview Image</span>
+                  </>
+                )}
+              </button>
+            )}
+
+            {hasAnyImage && (!isLivePublished || hasPendingDraft) && (
+              <button
+                type="button"
+                disabled={consentUploading || consentActionLoading !== null}
+                onClick={handlePublishConsentImage}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white text-xs font-bold shadow-xs transition cursor-pointer"
+              >
+                {consentActionLoading === 'publish' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Globe className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {consentActionLoading === 'publish'
+                    ? 'Publishing...'
+                    : isLivePublished && hasPendingDraft
+                    ? 'Update Live Published Image'
+                    : 'Publish Image'}
+                </span>
+              </button>
+            )}
+
+            {isLivePublished && (
+              <button
+                type="button"
+                disabled={consentUploading || consentActionLoading !== null}
+                onClick={handleUnpublishConsentImage}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 hover:bg-amber-100 dark:hover:bg-amber-900/40 disabled:opacity-60 text-amber-900 dark:text-amber-200 text-xs font-bold transition cursor-pointer"
+              >
+                {consentActionLoading === 'unpublish' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <EyeOff className="w-3.5 h-3.5" />
+                )}
+                <span>{consentActionLoading === 'unpublish' ? 'Unpublishing...' : 'Unpublish Image'}</span>
+              </button>
             )}
           </div>
+
+          {/* Exact-Ratio Document Preview */}
+          {showConsentPreview && previewRecord?.imageUrl && (
+            <div className="space-y-3 pt-2 border-t border-stone-100 dark:border-stone-800">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="font-semibold text-stone-700 dark:text-stone-300">
+                  Public Display Preview ({hasPendingDraft && previewSource === 'draft' ? 'Draft Replacement' : isLivePublished ? 'Currently Published Live' : 'Saved Unpublished Image'})
+                </div>
+                {hasPendingDraft && isLivePublished && (
+                  <div className="inline-flex items-center rounded-lg border border-stone-200 dark:border-stone-700 overflow-hidden text-[11px] font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewSource('draft')}
+                      className={`px-2.5 py-1 cursor-pointer transition ${
+                        previewSource === 'draft'
+                          ? 'bg-[#1c355e] text-white'
+                          : 'bg-stone-50 dark:bg-stone-850 text-stone-600 dark:text-stone-300'
+                      }`}
+                    >
+                      Draft Replacement
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewSource('live')}
+                      className={`px-2.5 py-1 cursor-pointer transition ${
+                        previewSource === 'live'
+                          ? 'bg-emerald-700 text-white'
+                          : 'bg-stone-50 dark:bg-stone-850 text-stone-600 dark:text-stone-300'
+                      }`}
+                    >
+                      Live Published
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="p-4 sm:p-6 rounded-xl bg-stone-50 dark:bg-stone-950/60 border border-stone-200 dark:border-stone-800 space-y-3">
+                <h4 className="font-serif text-base sm:text-lg font-bold text-stone-900 dark:text-stone-100">
+                  Publisher Consent and Declaration
+                </h4>
+                <div className="bg-white rounded-xl border border-stone-200 shadow-sm p-3 sm:p-5">
+                  <img
+                    src={previewRecord.imageUrl}
+                    alt="Publisher Consent and Declaration"
+                    className="w-full h-auto max-w-2xl mx-auto block object-contain"
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-stone-500 dark:text-stone-400">
+                  <span>
+                    <strong>File:</strong>{' '}
+                    <span className="font-mono">{previewRecord.fileName}</span>
+                  </span>
+                  {previewRecord.fileSize && (
+                    <span>
+                      <strong>Size:</strong> {previewRecord.fileSize}
+                    </span>
+                  )}
+                  {previewRecord.publishedAt && previewRecord.status === 'published' && (
+                    <span>
+                      <strong>Published:</strong>{' '}
+                      {new Date(previewRecord.publishedAt).toLocaleString()}
+                    </span>
+                  )}
+                  {previewRecord.updatedAt && (
+                    <span>
+                      <strong>Updated:</strong>{' '}
+                      {new Date(previewRecord.updatedAt).toLocaleString()}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
           <p className="text-[11px] text-stone-500">
-            Stored securely in existing Firebase Cloud Storage (`journal_assets/publisher_consent`). Public download is enabled only when &ldquo;Show Publicly on About Page&rdquo; is checked and published.
+            Accepted formats: JPG, JPEG, PNG, WEBP (max 20 MB). Stored in existing Firebase Cloud Storage and Firestore (<code>publisher_consent/active</code>). Publish and Unpublish take effect immediately.
           </p>
         </div>
       </div>
