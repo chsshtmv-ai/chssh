@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useJournal } from '../../../context/JournalContext';
 import { CmsRevision } from '../../../types';
 import { History, RotateCcw, X, CheckCircle2, Calendar, User, Eye, AlertTriangle, Loader2, Shield, LogIn } from 'lucide-react';
+import { AdminConfirmModal } from '../AdminConfirmModal';
 
 interface CmsRevisionsModalProps {
   isOpen: boolean;
@@ -11,7 +12,9 @@ interface CmsRevisionsModalProps {
 export const CmsRevisionsModal: React.FC<CmsRevisionsModalProps> = ({ isOpen, onClose }) => {
   const { cmsRevisions, revertToRevision, adminUser, loginAdminWithGoogle, adminAuthLoading } = useJournal();
   const [selectedRevision, setSelectedRevision] = useState<CmsRevision | null>(null);
+  const [revisionToRollback, setRevisionToRollback] = useState<CmsRevision | null>(null);
   const [isReverting, setIsReverting] = useState(false);
+  const [rollbackError, setRollbackError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
 
   const isGoogleAdmin = Boolean(
@@ -22,22 +25,25 @@ export const CmsRevisionsModal: React.FC<CmsRevisionsModalProps> = ({ isOpen, on
 
   if (!isOpen) return null;
 
-  const handleRollback = async (rev: CmsRevision) => {
-    if (!window.confirm(`Are you sure you want to revert the live website to Revision "${rev.summary}" from ${new Date(rev.timestamp).toLocaleString()}? This will update the published website.`)) {
-      return;
-    }
+  const handleConfirmRollback = async () => {
+    if (!revisionToRollback) return;
     setIsReverting(true);
+    setRollbackError(null);
     setFeedback(null);
-    const res = await revertToRevision(rev.id);
+    const res = await revertToRevision(revisionToRollback.id);
     setIsReverting(false);
     if (res.success) {
-      setFeedback({ text: `Website successfully restored to revision (${new Date(rev.timestamp).toLocaleDateString()}).`, type: 'success' });
+      const revDate = new Date(revisionToRollback.timestamp).toLocaleDateString();
+      setRevisionToRollback(null);
+      setFeedback({ text: `Website successfully restored to revision (${revDate}).`, type: 'success' });
       setTimeout(() => {
         setFeedback(null);
         onClose();
       }, 2500);
     } else {
-      setFeedback({ text: res.error || 'Failed to revert revision.', type: 'error' });
+      const msg = res.error || 'Failed to revert revision.';
+      setRollbackError(msg);
+      setFeedback({ text: msg, type: 'error' });
     }
   };
 
@@ -177,7 +183,10 @@ export const CmsRevisionsModal: React.FC<CmsRevisionsModalProps> = ({ isOpen, on
 
                         <button
                           type="button"
-                          onClick={() => handleRollback(rev)}
+                          onClick={() => {
+                            setRollbackError(null);
+                            setRevisionToRollback(rev);
+                          }}
                           disabled={isReverting}
                           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold text-amber-900 dark:text-amber-200 bg-amber-100 dark:bg-amber-950/70 border border-amber-300 dark:border-amber-800/80 hover:bg-amber-200 dark:hover:bg-amber-900/60 transition cursor-pointer disabled:opacity-50"
                         >
@@ -237,6 +246,27 @@ export const CmsRevisionsModal: React.FC<CmsRevisionsModalProps> = ({ isOpen, on
           </button>
         </div>
       </div>
+
+      <AdminConfirmModal
+        isOpen={Boolean(revisionToRollback)}
+        title="Revert Website to Previous Revision"
+        itemName={
+          revisionToRollback
+            ? `${revisionToRollback.summary || 'Content Update'} (${new Date(revisionToRollback.timestamp).toLocaleString()})`
+            : undefined
+        }
+        itemType="CMS Revision"
+        message="This will update the live published website content to match the selected snapshot stored in Firestore."
+        confirmLabel="Confirm Rollback"
+        variant="warning"
+        isProcessing={isReverting}
+        errorMessage={rollbackError}
+        onCancel={() => {
+          setRevisionToRollback(null);
+          setRollbackError(null);
+        }}
+        onConfirm={handleConfirmRollback}
+      />
     </div>
   );
 };

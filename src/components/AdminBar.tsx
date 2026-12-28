@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useJournal } from '../context/JournalContext';
 import { ShieldCheck, Edit3, LayoutDashboard, LogOut, RotateCcw, Database, RefreshCw, Check, Upload } from 'lucide-react';
 import { ThemeToggle } from './ThemeToggle';
+import { AdminConfirmModal } from './admin/AdminConfirmModal';
 
 export const AdminBar: React.FC = () => {
   const {
@@ -20,6 +21,7 @@ export const AdminBar: React.FC = () => {
     setAdminActiveSubTab
   } = useJournal();
   const [justSynced, setJustSynced] = useState(false);
+  const [showResetConfirm, setShowResetConfirm] = useState(false);
 
   if (!isAdmin) return null;
 
@@ -154,11 +156,7 @@ export const AdminBar: React.FC = () => {
 
         <button
           type="button"
-          onClick={() => {
-            if (window.confirm('Reset all website texts to default scholarly template? Any unsaved custom text edits will be restored to defaults.')) {
-              resetContentToDefault();
-            }
-          }}
+          onClick={() => setShowResetConfirm(true)}
           className="flex items-center gap-1 px-2 py-1 rounded text-stone-400 hover:text-stone-200 hover:bg-stone-800 transition-colors cursor-pointer"
           title="Restore default journal texts"
         >
@@ -176,6 +174,21 @@ export const AdminBar: React.FC = () => {
           <span>Logout</span>
         </button>
       </div>
+
+      <AdminConfirmModal
+        isOpen={showResetConfirm}
+        title="Reset Website Texts to Default Template"
+        itemName="All Website CMS Text Fields"
+        itemType="Website Content"
+        message="This will restore the default scholarly template text fields in your working draft. Existing published articles, DOIs, guidelines, and uploaded documents will not be affected."
+        confirmLabel="Reset Texts to Defaults"
+        variant="warning"
+        onCancel={() => setShowResetConfirm(false)}
+        onConfirm={() => {
+          resetContentToDefault();
+          setShowResetConfirm(false);
+        }}
+      />
     </aside>
   );
 };

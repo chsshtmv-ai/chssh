@@ -38,9 +38,12 @@ service cloud.firestore {
       allow read, write: if isChsshAdmin();
     }
 
-    // Official uploaded assets / downloads (covers, templates, etc.): public read, write restricted to chsshtmv@gmail.com
+    // Official uploaded assets / downloads (covers, templates, PDF chunks):
+    // - Public visitors can read published documents and PDF chunks; unpublished documents are hidden from public.
+    // - Listing & all writes are strictly restricted to chsshtmv@gmail.com.
     match /journal_assets/{assetId} {
-      allow read: if true;
+      allow get: if (resource == null || !('status' in resource.data) || resource.data.status != 'unpublished') || isChsshAdmin();
+      allow list: if isChsshAdmin();
       allow write: if isChsshAdmin();
     }
 
@@ -70,18 +73,16 @@ service cloud.firestore {
       allow write: if isChsshAdmin();
     }
 
-    // Journal Volumes & Archives: public read, creation allowed for bootstrap or admin, write/update/delete strictly restricted to chsshtmv@gmail.com
+    // Journal Volumes & Archives: public read, create/update/delete strictly restricted to chsshtmv@gmail.com
     match /journal_volumes/{volumeId} {
       allow read: if true;
-      allow create: if isChsshAdmin() || !exists(/databases/$(database)/documents/journal_volumes/$(volumeId));
-      allow update, delete: if isChsshAdmin();
+      allow create, update, delete: if isChsshAdmin();
     }
 
-    // Journal Issues & Archives: public read, creation allowed for bootstrap or admin, write/update/delete strictly restricted to chsshtmv@gmail.com
+    // Journal Issues & Archives: public read, create/update/delete strictly restricted to chsshtmv@gmail.com
     match /journal_issues/{issueId} {
       allow read: if true;
-      allow create: if isChsshAdmin() || !exists(/databases/$(database)/documents/journal_issues/$(issueId));
-      allow update, delete: if isChsshAdmin();
+      allow create, update, delete: if isChsshAdmin();
     }
 
     // Peer Reviewers: public read for reviewer directory, public create for new applicants,
@@ -100,9 +101,9 @@ service cloud.firestore {
       allow delete: if isChsshAdmin();
     }
 
-    // App settings: security, SMS gateway, theme (write strictly restricted to chsshtmv@gmail.com)
+    // App settings: public read ONLY for non-sensitive 'theme'; security & SMS gateway strictly restricted to chsshtmv@gmail.com
     match /app_settings/{settingId} {
-      allow read: if true;
+      allow read: if settingId == 'theme' || isChsshAdmin();
       allow write: if isChsshAdmin();
     }
 
@@ -244,6 +245,67 @@ service cloud.firestore {
       allow create, update: if isChsshAdmin()
                             && isValidPublisherConsentChunk(request.resource.data);
       allow delete: if isChsshAdmin();
+    }
+
+    // Admin Activity Log validation helper (append-only audit trail)
+    function isValidActivityLog(data, docId) {
+      return data.keys().hasAll([
+          'id', 'adminEmail', 'timestamp', 'contentType', 'recordId',
+          'contentTitle', 'operation', 'status'
+        ])
+        && data.keys().hasOnly([
+          'id', 'adminEmail', 'timestamp', 'contentType', 'recordId',
+          'contentTitle', 'operation', 'status', 'details', 'errorMessage'
+        ])
+        && data.id == docId
+        && data.adminEmail is string && data.adminEmail.size() > 0 && data.adminEmail.size() <= 160
+        && data.timestamp is string && data.timestamp.size() > 0 && data.timestamp.size() <= 80
+        && data.contentType is string && data.contentType.size() > 0 && data.contentType.size() <= 80
+        && data.recordId is string && data.recordId.size() > 0 && data.recordId.size() <= 140
+        && data.contentTitle is string && data.contentTitle.size() > 0 && data.contentTitle.size() <= 240
+        && data.operation in ['Added', 'Edited', 'Replaced', 'Published', 'Unpublished', 'Deleted', 'Restored']
+        && data.status in ['success', 'failure']
+        && (!('details' in data) || (data.details is string && data.details.size() <= 500))
+        && (!('errorMessage' in data) || (data.errorMessage is string && data.errorMessage.size() <= 500));
+    }
+
+    // Immutable Administrator Activity History: strictly restricted to verified chsshtmv@gmail.com
+    match /admin_activity_logs/{logId} {
+      allow read: if isChsshAdmin();
+      allow create: if isChsshAdmin() && isValidActivityLog(request.resource.data, logId);
+      allow update, delete: if false;
+    }
+
+    // Recovery Bin validation helper
+    function isValidTrashItem(data, docId) {
+      return data.keys().hasAll([
+          'id', 'contentType', 'originalId', 'title',
+          'deletedAt', 'deletedBy', 'snapshotJson', 'canRestore'
+        ])
+        && data.keys().hasOnly([
+          'id', 'contentType', 'originalId', 'sourceCollection', 'title', 'subtitle',
+          'deletedAt', 'deletedBy', 'storagePath', 'snapshotJson', 'canRestore'
+        ])
+        && data.id == docId
+        && data.contentType in [
+          'publisher_consent', 'journal_asset', 'guideline', 'article',
+          'editorial_member', 'advisory_member', 'reviewer', 'volume', 'issue'
+        ]
+        && data.originalId is string && data.originalId.size() > 0 && data.originalId.size() <= 140
+        && (!('sourceCollection' in data) || (data.sourceCollection is string && data.sourceCollection.size() <= 80))
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 240
+        && (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 300))
+        && data.deletedAt is string && data.deletedAt.size() > 0 && data.deletedAt.size() <= 80
+        && data.deletedBy is string && data.deletedBy.size() > 0 && data.deletedBy.size() <= 160
+        && (!('storagePath' in data) || (data.storagePath is string && data.storagePath.size() <= 500))
+        && data.snapshotJson is string && data.snapshotJson.size() <= 700000
+        && data.canRestore is bool;
+    }
+
+    // CMS Recovery Bin (Trash Backups): strictly restricted to verified chsshtmv@gmail.com
+    match /cms_trash_bin/{trashId} {
+      allow read, delete: if isChsshAdmin();
+      allow create, update: if isChsshAdmin() && isValidTrashItem(request.resource.data, trashId);
     }
   }
 }

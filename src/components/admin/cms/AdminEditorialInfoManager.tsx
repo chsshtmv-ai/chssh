@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useJournal } from '../../../context/JournalContext';
-import { Users, UserCheck, Plus, Trash2, Check, X } from 'lucide-react';
+import { Users, UserCheck, Plus, Trash2, Check, X, CheckCircle2, AlertCircle } from 'lucide-react';
+import { AdminConfirmModal } from '../AdminConfirmModal';
 
 export const AdminEditorialInfoManager: React.FC = () => {
   const {
@@ -24,6 +25,33 @@ export const AdminEditorialInfoManager: React.FC = () => {
   const [newMemberExpertise, setNewMemberExpertise] = useState('');
   const [newMemberEmail, setNewMemberEmail] = useState('');
   const [newMemberProfileUrl, setNewMemberProfileUrl] = useState('');
+  const [pendingDelete, setPendingDelete] = useState<{
+    kind: 'editorial' | 'reviewer';
+    id: string;
+    name: string;
+  } | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [rosterNotice, setRosterNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const handleConfirmRosterDelete = async () => {
+    if (!pendingDelete) return;
+    setIsDeleting(true);
+    setDeleteError(null);
+    const res =
+      pendingDelete.kind === 'editorial'
+        ? await deleteEditorialMember(pendingDelete.id)
+        : await deleteReviewer(pendingDelete.id);
+    setIsDeleting(false);
+    if (res && !res.success) {
+      setDeleteError(res.error || 'Failed to delete record from Firebase.');
+      return;
+    }
+    const label = pendingDelete.kind === 'editorial' ? 'Editorial Board member' : 'Peer reviewer';
+    setRosterNotice({ type: 'success', text: `${label} "${pendingDelete.name}" permanently deleted (backup saved to Recovery Bin).` });
+    setPendingDelete(null);
+    setTimeout(() => setRosterNotice(null), 4000);
+  };
 
   const handleAddNew = (e: React.FormEvent) => {
     e.preventDefault();
@@ -186,6 +214,23 @@ export const AdminEditorialInfoManager: React.FC = () => {
           </button>
         </div>
 
+        {rosterNotice && (
+          <div
+            className={`p-3 rounded-lg text-xs flex items-center gap-2 border ${
+              rosterNotice.type === 'success'
+                ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
+                : 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-800 text-red-700 dark:text-red-300'
+            }`}
+          >
+            {rosterNotice.type === 'success' ? (
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+            ) : (
+              <AlertCircle className="w-4 h-4 shrink-0" />
+            )}
+            <span>{rosterNotice.text}</span>
+          </div>
+        )}
+
         <div className="space-y-2 max-h-[420px] overflow-y-auto pr-1">
           {activeRoster === 'editorial' &&
             editorialBoard.map((member) => (
@@ -208,7 +253,10 @@ export const AdminEditorialInfoManager: React.FC = () => {
                 </div>
                 <button
                   type="button"
-                  onClick={() => deleteEditorialMember(member.id)}
+                  onClick={() => {
+                    setDeleteError(null);
+                    setPendingDelete({ kind: 'editorial', id: member.id, name: member.name });
+                  }}
                   className="p-1.5 text-stone-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 rounded transition cursor-pointer"
                   title="Remove Member"
                 >
@@ -253,7 +301,10 @@ export const AdminEditorialInfoManager: React.FC = () => {
                   )}
                   <button
                     type="button"
-                    onClick={() => deleteReviewer(rev.id)}
+                    onClick={() => {
+                      setDeleteError(null);
+                      setPendingDelete({ kind: 'reviewer', id: rev.id, name: rev.name });
+                    }}
                     className="p-1.5 text-stone-400 hover:text-red-600 hover:bg-red-50 rounded transition cursor-pointer"
                     title="Remove Reviewer"
                   >
@@ -388,6 +439,23 @@ export const AdminEditorialInfoManager: React.FC = () => {
           </form>
         </div>
       )}
+      <AdminConfirmModal
+        isOpen={Boolean(pendingDelete)}
+        title={pendingDelete?.kind === 'editorial' ? 'Delete Editorial Board Member' : 'Delete Peer Reviewer'}
+        itemName={pendingDelete?.name}
+        itemType={pendingDelete?.kind === 'editorial' ? 'Editorial Board' : 'Peer Reviewer'}
+        message="This will permanently remove this record from Firestore and the public directory."
+        recoveryNote="A backup snapshot will be saved to the Recovery Bin and logged in Admin Activity History."
+        confirmLabel="Delete Permanently"
+        variant="danger"
+        isProcessing={isDeleting}
+        errorMessage={deleteError}
+        onCancel={() => {
+          setPendingDelete(null);
+          setDeleteError(null);
+        }}
+        onConfirm={handleConfirmRosterDelete}
+      />
     </div>
   );
 };

@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { useJournal } from '../../../context/JournalContext';
 import { OFFICIAL_JOURNAL_TITLE, initialJournalContent } from '../../../data/defaultContent';
 import { ImageUploadField } from '../ImageUploadField';
+import { AdminConfirmModal } from '../AdminConfirmModal';
 import { validatePublisherConsentImageFile } from '../../../services/publisherConsentService';
 import {
   Settings,
@@ -85,11 +86,14 @@ export const AdminIssnPublisherSeoManager: React.FC<{ mode: IssnCmsMode }> = ({ 
     draftConsentImage,
     uploadPublisherConsentImage,
     publishPublisherConsentImage,
-    unpublishPublisherConsentImage
+    unpublishPublisherConsentImage,
+    deletePublisherConsentImage
   } = useJournal();
 
   const [consentUploading, setConsentUploading] = useState(false);
-  const [consentActionLoading, setConsentActionLoading] = useState<'publish' | 'unpublish' | null>(null);
+  const [consentActionLoading, setConsentActionLoading] = useState<'publish' | 'unpublish' | 'delete' | null>(null);
+  const [showDeleteConsentModal, setShowDeleteConsentModal] = useState(false);
+  const [deleteConsentError, setDeleteConsentError] = useState<string | null>(null);
   const [showConsentPreview, setShowConsentPreview] = useState(true);
   const [previewSource, setPreviewSource] = useState<'draft' | 'live'>('draft');
   const [consentMsg, setConsentMsg] = useState<string | null>(null);
@@ -205,6 +209,29 @@ export const AdminIssnPublisherSeoManager: React.FC<{ mode: IssnCmsMode }> = ({ 
       }
     } catch (err: any) {
       setConsentError(err?.message || 'Failed to unpublish Publisher Consent Letter image.');
+    } finally {
+      setConsentActionLoading(null);
+    }
+  };
+
+  const handleConfirmDeleteConsentImage = async () => {
+    setDeleteConsentError(null);
+    setConsentError(null);
+    setConsentMsg(null);
+    setConsentActionLoading('delete');
+    try {
+      const result = await deletePublisherConsentImage();
+      if (result.success) {
+        setShowDeleteConsentModal(false);
+        setShowConsentPreview(false);
+        setConsentMsg(
+          'Publisher Consent Letter image has been permanently deleted from Firebase Firestore and Storage. A metadata backup was recorded in the Recovery Bin.'
+        );
+      } else {
+        setDeleteConsentError(result.error || 'Failed to delete Publisher Consent Letter image.');
+      }
+    } catch (err: any) {
+      setDeleteConsentError(err?.message || 'Failed to delete Publisher Consent Letter image.');
     } finally {
       setConsentActionLoading(null);
     }
@@ -882,6 +909,21 @@ export const AdminIssnPublisherSeoManager: React.FC<{ mode: IssnCmsMode }> = ({ 
                 <span>{consentActionLoading === 'unpublish' ? 'Unpublishing...' : 'Unpublish Image'}</span>
               </button>
             )}
+
+            {hasAnyImage && (
+              <button
+                type="button"
+                disabled={consentUploading || consentActionLoading !== null}
+                onClick={() => {
+                  setDeleteConsentError(null);
+                  setShowDeleteConsentModal(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/30 hover:bg-red-100 dark:hover:bg-red-900/40 disabled:opacity-60 text-red-700 dark:text-red-300 text-xs font-bold transition cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Delete Image</span>
+              </button>
+            )}
           </div>
 
           {/* Exact-Ratio Document Preview */}
@@ -958,9 +1000,29 @@ export const AdminIssnPublisherSeoManager: React.FC<{ mode: IssnCmsMode }> = ({ 
           )}
 
           <p className="text-[11px] text-stone-500">
-            Accepted formats: JPG, JPEG, PNG, WEBP (max 20 MB). Stored in existing Firebase Cloud Storage and Firestore (<code>publisher_consent/active</code>). Publish and Unpublish take effect immediately.
+            Accepted formats: JPG, JPEG, PNG, WEBP (max 20 MB). Stored in existing Firebase Cloud Storage and Firestore (<code>publisher_consent/active</code>). Publish, Unpublish, Replace, and Delete take effect immediately.
           </p>
         </div>
+
+        <AdminConfirmModal
+          isOpen={showDeleteConsentModal}
+          title="Delete Publisher Consent Image?"
+          itemName={previewRecord?.fileName || draftConsentImage?.fileName || adminConsentImage?.fileName || 'Publisher Consent Letter Image'}
+          itemType="Publisher Consent Image"
+          description="This will permanently delete the uploaded Publisher Consent Letter image from Firebase Firestore and Firebase Storage, removing it from About the Journal → Publisher Information immediately."
+          recoveryNote="A backup record will be saved in the Recovery Bin and logged in the Admin Activity History."
+          confirmLabel="Delete Image Permanently"
+          variant="danger"
+          isLoading={consentActionLoading === 'delete'}
+          errorMessage={deleteConsentError}
+          onCancel={() => {
+            if (consentActionLoading !== 'delete') {
+              setShowDeleteConsentModal(false);
+              setDeleteConsentError(null);
+            }
+          }}
+          onConfirm={handleConfirmDeleteConsentImage}
+        />
       </div>
     );
   }

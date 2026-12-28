@@ -290,6 +290,55 @@
         "updatedAt": { "type": "string", "maxLength": 80 }
       },
       "required": ["index", "chunk", "prefix", "status", "updatedAt"]
+    },
+    "AdminActivityLog": {
+      "title": "AdminActivityLog",
+      "description": "Immutable audit log entry tracking administrator CMS operations",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "adminEmail": { "type": "string", "maxLength": 160 },
+        "timestamp": { "type": "string", "maxLength": 80 },
+        "contentType": { "type": "string", "maxLength": 80 },
+        "recordId": { "type": "string", "maxLength": 140 },
+        "contentTitle": { "type": "string", "maxLength": 240 },
+        "operation": {
+          "type": "string",
+          "enum": ["Added", "Edited", "Replaced", "Published", "Unpublished", "Deleted", "Restored"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["success", "failure"]
+        },
+        "details": { "type": "string", "maxLength": 500 },
+        "errorMessage": { "type": "string", "maxLength": 500 }
+      },
+      "required": ["id", "adminEmail", "timestamp", "contentType", "recordId", "contentTitle", "operation", "status"]
+    },
+    "CmsTrashItem": {
+      "title": "CmsTrashItem",
+      "description": "Recoverable backup snapshot stored in the CMS Recovery Bin prior to permanent deletion",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "contentType": {
+          "type": "string",
+          "enum": [
+            "publisher_consent", "journal_asset", "guideline", "article",
+            "editorial_member", "advisory_member", "reviewer", "volume", "issue"
+          ]
+        },
+        "originalId": { "type": "string", "maxLength": 140 },
+        "sourceCollection": { "type": "string", "maxLength": 80 },
+        "title": { "type": "string", "maxLength": 240 },
+        "subtitle": { "type": "string", "maxLength": 300 },
+        "deletedAt": { "type": "string", "maxLength": 80 },
+        "deletedBy": { "type": "string", "maxLength": 160 },
+        "storagePath": { "type": "string", "maxLength": 500 },
+        "snapshotJson": { "type": "string", "maxLength": 700000 },
+        "canRestore": { "type": "boolean" }
+      },
+      "required": ["id", "contentType", "originalId", "title", "deletedAt", "deletedBy", "snapshotJson", "canRestore"]
     }
   },
   "firestore": {
@@ -364,6 +413,14 @@
     "/publisher_consent_chunks/{chunkId}": {
       "schema": "PublisherConsentImageChunk",
       "description": "Lossless base64 chunks for large Publisher Consent Letter images; publicly readable only when status == 'published'"
+    },
+    "/admin_activity_logs/{logId}": {
+      "schema": "AdminActivityLog",
+      "description": "Immutable administrator CMS activity audit logs strictly restricted to the verified CHSSH administrator"
+    },
+    "/cms_trash_bin/{trashId}": {
+      "schema": "CmsTrashItem",
+      "description": "Recoverable backup snapshots of deleted CMS items strictly restricted to the verified CHSSH administrator"
     }
   }
 }

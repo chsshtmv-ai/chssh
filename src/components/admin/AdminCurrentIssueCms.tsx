@@ -39,6 +39,7 @@ import {
 import { motion, AnimatePresence } from 'motion/react';
 import { ArticleDoiBadge } from '../ArticleDoiBadge';
 import { CurrentIssue } from '../CurrentIssue';
+import { AdminConfirmModal } from './AdminConfirmModal';
 
 export const AdminCurrentIssueCms: React.FC = () => {
   const {
@@ -73,9 +74,19 @@ export const AdminCurrentIssueCms: React.FC = () => {
   // Preview modal state
   const [isPreviewModalOpen, setIsPreviewModalOpen] = useState(false);
 
-  // Status feedback
+  // Status feedback & Confirm Modal
   const [feedbackMessage, setFeedbackMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    title: string;
+    itemName: string;
+    itemType: string;
+    description: string;
+    confirmLabel: string;
+    variant: 'danger' | 'warning';
+    onRun: () => Promise<void>;
+  } | null>(null);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
 
   // Synchronize when remote config updates (if not dirty)
   useEffect(() => {
@@ -250,45 +261,89 @@ export const AdminCurrentIssueCms: React.FC = () => {
     }
   };
 
-  const handlePublishLive = async () => {
-    if (!window.confirm('Publish these Current Issue settings to the live public website immediately?')) return;
-    setIsSaving(true);
-    const res = await publishCurrentIssueConfig(localConfig);
-    setIsSaving(false);
-    if (res.success) {
-      showFeedback('success', 'Current Issue page published live! All changes are now public.');
-    } else {
-      showFeedback('error', res.error || 'Failed to publish live.');
-    }
+  const handlePublishLive = () => {
+    setConfirmError(null);
+    setPendingConfirm({
+      title: 'Publish Current Issue Page Live?',
+      itemName: 'Current Issue Page Configuration',
+      itemType: 'Current Issue CMS',
+      description: 'Publish these Current Issue settings to the live public website immediately?',
+      confirmLabel: 'Publish Live',
+      variant: 'warning',
+      onRun: async () => {
+        setIsSaving(true);
+        const res = await publishCurrentIssueConfig(localConfig);
+        setIsSaving(false);
+        if (res.success) {
+          showFeedback('success', 'Current Issue page published live! All changes are now public.');
+        } else {
+          throw new Error(res.error || 'Failed to publish live.');
+        }
+      }
+    });
   };
 
-  const handleUnpublish = async () => {
-    if (!window.confirm('Unpublish the Current Issue page? Public visitors will see the configured empty state message.')) return;
-    if (currentIssue) {
-      await unpublishIssue(currentIssue.id);
-    }
-    const res = await updateCurrentIssueConfig({ status: 'draft' });
-    if (res.success) {
-      setLocalConfig(prev => ({ ...prev, status: 'draft' }));
-      showFeedback('success', 'Current Issue page unpublished. Status reverted to Draft.');
-    }
+  const handleUnpublish = () => {
+    setConfirmError(null);
+    setPendingConfirm({
+      title: 'Unpublish Current Issue Page?',
+      itemName: currentIssue ? `Volume ${currentIssue.volumeNumber}, Issue ${currentIssue.issueNumber}` : 'Current Issue Page',
+      itemType: 'Current Issue CMS',
+      description: 'Public visitors will see the configured empty state message until you republish. Articles remain preserved.',
+      confirmLabel: 'Unpublish Page',
+      variant: 'warning',
+      onRun: async () => {
+        if (currentIssue) {
+          await unpublishIssue(currentIssue.id);
+        }
+        const res = await updateCurrentIssueConfig({ status: 'draft' });
+        if (res.success) {
+          setLocalConfig(prev => ({ ...prev, status: 'draft' }));
+          showFeedback('success', 'Current Issue page unpublished. Status reverted to Draft.');
+        } else {
+          throw new Error(res.error || 'Failed to unpublish Current Issue page.');
+        }
+      }
+    });
   };
 
-  const handleArchiveCurrent = async () => {
+  const handleArchiveCurrent = () => {
     if (!currentIssue) return;
-    if (!window.confirm(`Archive Volume ${currentIssue.volumeNumber}, Issue ${currentIssue.issueNumber}? It will be stored in Archives, and you can designate a new Current Issue.`)) return;
-    await updateIssue(currentIssue.id, { isCurrent: false, status: 'archived' });
-    showFeedback('success', `Volume ${currentIssue.volumeNumber}, Issue ${currentIssue.issueNumber} moved to Archive.`);
+    setConfirmError(null);
+    setPendingConfirm({
+      title: 'Archive Current Issue?',
+      itemName: `Volume ${currentIssue.volumeNumber}, Issue ${currentIssue.issueNumber}`,
+      itemType: 'Journal Issue',
+      description: 'This issue will be moved to Archives so you can designate a new Current Issue. All articles and DOIs remain intact.',
+      confirmLabel: 'Move to Archive',
+      variant: 'warning',
+      onRun: async () => {
+        await updateIssue(currentIssue.id, { isCurrent: false, status: 'archived' });
+        showFeedback('success', `Volume ${currentIssue.volumeNumber}, Issue ${currentIssue.issueNumber} moved to Archive.`);
+      }
+    });
   };
 
-  const handleResetToDefault = async () => {
-    if (!window.confirm('Reset Current Issue layout and design settings to default reference values?')) return;
-    setIsSaving(true);
-    const res = await resetCurrentIssueConfigToDefault();
-    setIsSaving(false);
-    if (res.success) {
-      showFeedback('success', 'Settings reset to default reference configuration.');
-    }
+  const handleResetToDefault = () => {
+    setConfirmError(null);
+    setPendingConfirm({
+      title: 'Reset Current Issue Layout Settings?',
+      itemName: 'Current Issue Layout & Design Defaults',
+      itemType: 'Current Issue CMS',
+      description: 'Reset layout and design settings to default scholarly reference values? Your published articles remain untouched.',
+      confirmLabel: 'Reset to Defaults',
+      variant: 'danger',
+      onRun: async () => {
+        setIsSaving(true);
+        const res = await resetCurrentIssueConfigToDefault();
+        setIsSaving(false);
+        if (res.success) {
+          showFeedback('success', 'Settings reset to default reference configuration.');
+        } else {
+          throw new Error(res.error || 'Failed to reset settings.');
+        }
+      }
+    });
   };
 
   return (
@@ -1057,11 +1112,20 @@ export const AdminCurrentIssueCms: React.FC = () => {
                     {currentIssue && (
                       <button
                         type="button"
-                        onClick={async () => {
-                          if (window.confirm(`Remove "${art.title.substring(0, 40)}..." from Current Issue? The article record will remain intact in manuscripts.`)) {
-                            await removeArticleFromIssue(currentIssue.id, art.id);
-                            showFeedback('success', 'Article detached from Current Issue.');
-                          }
+                        onClick={() => {
+                          setConfirmError(null);
+                          setPendingConfirm({
+                            title: 'Remove Article from Current Issue?',
+                            itemName: art.title,
+                            itemType: 'Current Issue Article Entry',
+                            description: 'This detaches the article from the Current Issue list. The article record and metadata remain intact in Manuscripts.',
+                            confirmLabel: 'Remove from Issue',
+                            variant: 'danger',
+                            onRun: async () => {
+                              await removeArticleFromIssue(currentIssue.id, art.id);
+                              showFeedback('success', 'Article detached from Current Issue.');
+                            }
+                          });
                         }}
                         className="p-1.5 text-rose-500 hover:text-rose-700 rounded cursor-pointer"
                         title="Remove from issue"
@@ -2081,6 +2145,37 @@ export const AdminCurrentIssueCms: React.FC = () => {
           </div>
         )}
       </AnimatePresence>
+
+      <AdminConfirmModal
+        isOpen={Boolean(pendingConfirm)}
+        title={pendingConfirm?.title || 'Confirm Action'}
+        itemName={pendingConfirm?.itemName || ''}
+        itemType={pendingConfirm?.itemType}
+        description={pendingConfirm?.description || ''}
+        confirmLabel={pendingConfirm?.confirmLabel || 'Confirm'}
+        variant={pendingConfirm?.variant || 'warning'}
+        isLoading={isSaving}
+        errorMessage={confirmError}
+        onCancel={() => {
+          if (!isSaving) {
+            setPendingConfirm(null);
+            setConfirmError(null);
+          }
+        }}
+        onConfirm={async () => {
+          if (!pendingConfirm) return;
+          setIsSaving(true);
+          setConfirmError(null);
+          try {
+            await pendingConfirm.onRun();
+            setPendingConfirm(null);
+          } catch (err: any) {
+            setConfirmError(err?.message || 'Action failed.');
+          } finally {
+            setIsSaving(false);
+          }
+        }}
+      />
     </div>
   );
 };

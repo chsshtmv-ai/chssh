@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ArticleDoiBadge } from '../ArticleDoiBadge';
+import { AdminConfirmModal } from './AdminConfirmModal';
 
 export const AdminManuscriptManagement: React.FC = () => {
   const {
@@ -73,8 +74,11 @@ export const AdminManuscriptManagement: React.FC = () => {
   const [revisionInstructionsInput, setRevisionInstructionsInput] = useState('');
   const [selectedReviewerId, setSelectedReviewerId] = useState('');
 
-  // Notification
+  // Notification & Delete Confirmation Modal
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
+  const [articleToDelete, setArticleToDelete] = useState<Article | null>(null);
+  const [isDeletingArticle, setIsDeletingArticle] = useState(false);
+  const [deleteArticleError, setDeleteArticleError] = useState<string | null>(null);
 
   const showNotification = (msg: string) => {
     setFeedbackMsg(msg);
@@ -663,10 +667,8 @@ export const AdminManuscriptManagement: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => {
-                              if (window.confirm(`Permanently remove submission ${art.trackingId}?`)) {
-                                deleteArticle(art.id);
-                                showNotification(`Removed submission ${art.trackingId}.`);
-                              }
+                              setDeleteArticleError(null);
+                              setArticleToDelete(art);
                             }}
                             className="p-1.5 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg cursor-pointer"
                             title="Delete Submission"
@@ -1148,6 +1150,38 @@ export const AdminManuscriptManagement: React.FC = () => {
           </div>
         )}
       </AnimatePresence>
+
+      <AdminConfirmModal
+        isOpen={Boolean(articleToDelete)}
+        title="Delete Manuscript / Paper?"
+        itemName={articleToDelete ? `${articleToDelete.trackingId} — ${articleToDelete.title}` : ''}
+        itemType="Manuscript / Article"
+        description="This will permanently remove this record from Firebase Firestore along with any unreferenced uploaded PDF files."
+        recoveryNote="A backup snapshot will be saved to the Recovery Bin before deletion."
+        confirmLabel="Delete Manuscript"
+        variant="danger"
+        isLoading={isDeletingArticle}
+        errorMessage={deleteArticleError}
+        onCancel={() => {
+          if (!isDeletingArticle) {
+            setArticleToDelete(null);
+            setDeleteArticleError(null);
+          }
+        }}
+        onConfirm={async () => {
+          if (!articleToDelete) return;
+          setIsDeletingArticle(true);
+          setDeleteArticleError(null);
+          const res = await deleteArticle(articleToDelete.id);
+          setIsDeletingArticle(false);
+          if (res.success) {
+            showNotification(`Deleted ${articleToDelete.trackingId} (backup saved to Recovery Bin).`);
+            setArticleToDelete(null);
+          } else {
+            setDeleteArticleError(res.error || 'Failed to delete manuscript.');
+          }
+        }}
+      />
     </div>
   );
 };

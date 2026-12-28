@@ -25,13 +25,14 @@ import {
   Download
 } from 'lucide-react';
 import { ImageUploadField } from './ImageUploadField';
+import { AdminConfirmModal } from './AdminConfirmModal';
 import { getInitials, getAvatarColor } from '../../utils/imageUtils';
 
 interface AdminEditorialBoardProps {
   editorialBoard: EditorialMember[];
   addEditorialMember: (member: Omit<EditorialMember, 'id'>) => void;
   updateEditorialMember: (id: string, member: Partial<EditorialMember>) => void;
-  deleteEditorialMember: (id: string) => void;
+  deleteEditorialMember: (id: string) => Promise<{ success: boolean; error?: string }> | void;
 }
 
 const isValidHttpUrl = (value?: string): boolean => {
@@ -72,6 +73,8 @@ export const AdminEditorialBoard: React.FC<AdminEditorialBoardProps> = ({
   const [showAddForm, setShowAddForm] = useState(false);
   const [editingMember, setEditingMember] = useState<EditorialMember | null>(null);
   const [confirmDeleteMember, setConfirmDeleteMember] = useState<EditorialMember | null>(null);
+  const [isDeletingMember, setIsDeletingMember] = useState(false);
+  const [deleteMemberError, setDeleteMemberError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [copiedAll, setCopiedAll] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
@@ -930,39 +933,36 @@ export const AdminEditorialBoard: React.FC<AdminEditorialBoardProps> = ({
       </div>
 
       {/* Delete Confirmation Modal */}
-      {confirmDeleteMember && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs">
-          <div className="bg-white dark:bg-stone-900 rounded-2xl max-w-md w-full border border-stone-200 dark:border-stone-800 shadow-2xl p-6 space-y-4">
-            <h4 className="font-serif text-lg font-bold text-slate-900 dark:text-slate-100">
-              Confirm Removal
-            </h4>
-            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-              Are you sure you want to permanently remove <strong>{confirmDeleteMember.name}</strong> from the Editorial Board? Consider unpublishing the member instead if you wish to keep the record.
-            </p>
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setConfirmDeleteMember(null)}
-                className="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  deleteEditorialMember(confirmDeleteMember.id);
-                  setConfirmDeleteMember(null);
-                  setStatusMessage('Editorial Board member removed.');
-                  setTimeout(() => setStatusMessage(null), 3000);
-                }}
-                className="px-4 py-2 text-xs font-bold text-white bg-red-600 hover:bg-red-700 rounded-lg cursor-pointer"
-              >
-                Remove Permanently
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <AdminConfirmModal
+        isOpen={Boolean(confirmDeleteMember)}
+        title="Delete Editorial Board Member"
+        itemName={confirmDeleteMember?.name}
+        itemType="Editorial Board"
+        message="This will permanently delete this Editorial Board member from Firestore and remove them from the public website. Consider unpublishing instead if you only want to hide them temporarily."
+        recoveryNote="A backup snapshot will be saved in the Recovery Bin and logged in Admin Activity History."
+        confirmLabel="Delete Permanently"
+        variant="danger"
+        isProcessing={isDeletingMember}
+        errorMessage={deleteMemberError}
+        onCancel={() => {
+          setConfirmDeleteMember(null);
+          setDeleteMemberError(null);
+        }}
+        onConfirm={async () => {
+          if (!confirmDeleteMember) return;
+          setIsDeletingMember(true);
+          setDeleteMemberError(null);
+          const res = await deleteEditorialMember(confirmDeleteMember.id);
+          setIsDeletingMember(false);
+          if (res && !res.success) {
+            setDeleteMemberError(res.error || 'Failed to delete member from Firestore.');
+            return;
+          }
+          setStatusMessage(`Editorial Board member "${confirmDeleteMember.name}" deleted (backup saved to Recovery Bin).`);
+          setConfirmDeleteMember(null);
+          setTimeout(() => setStatusMessage(null), 4000);
+        }}
+      />
 
       {/* Edit Member Modal */}
       {editingMember && (

@@ -54,13 +54,8 @@ export async function verifyPdfSignature(file: File | null | undefined): Promise
     return { valid: false, error: 'Please select a research paper PDF file.' };
   }
 
-  const isPdfExt = file.name.toLowerCase().endsWith('.pdf');
-  if (!isPdfExt) {
-    return { valid: false, error: 'Invalid file format: Only .pdf research paper documents are permitted.' };
-  }
-
-  if (file.type && file.type !== 'application/pdf') {
-    return { valid: false, error: 'Invalid MIME type: The selected file does not declare application/pdf.' };
+  if (file.type && file.type !== 'application/pdf' && file.type !== 'application/octet-stream') {
+    return { valid: false, error: 'Invalid file type: Only PDF research paper documents are permitted.' };
   }
 
   if (file.size < 32) {

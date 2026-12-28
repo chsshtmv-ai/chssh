@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
-import { JournalContent, Article, EditorialMember, AdvisoryBoardMember, ArticleStatus, JournalUploadedAsset, Reviewer, AuthorAccount, JournalPalette, JournalVolume, JournalIssue, CmsRevision, Discipline, SubjectTrack, CurrentIssuePageConfig, GuidelineDocument, GuidelineSlug, GuidelineAttachment, PublisherConsentImageRecord } from '../types';
+import { JournalContent, Article, EditorialMember, AdvisoryBoardMember, ArticleStatus, JournalUploadedAsset, Reviewer, AuthorAccount, JournalPalette, JournalVolume, JournalIssue, CmsRevision, Discipline, SubjectTrack, CurrentIssuePageConfig, GuidelineDocument, GuidelineSlug, GuidelineAttachment, PublisherConsentImageRecord, AdminActivityLogEntry, AdminActivityOperation, CmsTrashItem, CmsTrashContentType } from '../types';
 import { initialJournalContent } from '../data/defaultContent';
 import { initialArticles, initialEditorialBoard } from '../data/defaultArticles';
 import { initialAdvisoryBoard } from '../data/defaultAdvisoryBoard';
@@ -35,6 +35,14 @@ import {
   isFirestoreQuotaError,
   formatConsentFirebaseError
 } from '../services/publisherConsentService';
+import {
+  recordAdminActivity,
+  fetchAdminActivityLogs,
+  saveToRecoveryBin,
+  fetchRecoveryBinItems,
+  removeFromRecoveryBin,
+  safeDeleteStorageObjectIfUnreferenced
+} from '../services/adminAuditService';
 import {
   saveOriginalManuscriptFile,
   getOriginalManuscriptFile,
@@ -127,8 +135,8 @@ interface JournalContextType {
   adminPassword: string;
   activeTab: string;
   setActiveTab: (tab: string) => void;
-  adminActiveSubTab: 'submissions' | 'texts' | 'board' | 'advisory' | 'reviewers' | 'assets' | 'security' | 'downloads' | 'publication' | 'drive' | 'volumes' | 'drive-paper' | 'disciplines-tracks' | 'current-issue' | 'guidelines-mgmt';
-  setAdminActiveSubTab: (tab: 'submissions' | 'texts' | 'board' | 'advisory' | 'reviewers' | 'assets' | 'security' | 'downloads' | 'publication' | 'drive' | 'volumes' | 'drive-paper' | 'disciplines-tracks' | 'current-issue' | 'guidelines-mgmt') => void;
+  adminActiveSubTab: 'submissions' | 'texts' | 'board' | 'advisory' | 'reviewers' | 'assets' | 'security' | 'downloads' | 'publication' | 'drive' | 'volumes' | 'drive-paper' | 'disciplines-tracks' | 'current-issue' | 'guidelines-mgmt' | 'activity-log';
+  setAdminActiveSubTab: (tab: 'submissions' | 'texts' | 'board' | 'advisory' | 'reviewers' | 'assets' | 'security' | 'downloads' | 'publication' | 'drive' | 'volumes' | 'drive-paper' | 'disciplines-tracks' | 'current-issue' | 'guidelines-mgmt' | 'activity-log') => void;
   openAdminAssetUploader: () => void;
   selectedArticleForView: Article | null;
   setSelectedArticleForView: (article: Article | null) => void;
@@ -145,7 +153,8 @@ interface JournalContextType {
   resetContentToDefault: () => void;
   // Journal Documents & Asset Uploads (Cover, Contents, Template, Certificate)
   uploadJournalAsset: (asset: JournalUploadedAsset) => void;
-  deleteJournalAsset: (assetId: string) => void;
+  deleteJournalAsset: (assetId: string) => Promise<{ success: boolean; error?: string }>;
+  toggleJournalAssetPublish: (assetId: string, published: boolean) => Promise<{ success: boolean; error?: string }>;
   resetAssetToDefault: (assetId: string) => void;
   uploadPdfAsset: (
     file: File,
@@ -224,7 +233,7 @@ interface JournalContextType {
     metadata?: Partial<Article>,
     onProgress?: (stage: string) => void
   ) => Promise<Article | undefined>;
-  removePublishedPaper: (articleId: string) => void;
+  removePublishedPaper: (articleId: string) => Promise<{ success: boolean; error?: string }>;
   downloadOriginalManuscript: (article: Article) => Promise<void> | void;
   downloadPublishedPaper: (article: Article) => Promise<boolean> | boolean;
   viewPublishedPaper: (article: Article) => Promise<string | null>;
@@ -262,24 +271,24 @@ interface JournalContextType {
   updateArticle: (article: Article) => void;
   updateArticleCertificate: (articleId: string, certificateUrl: string) => Promise<boolean>;
   linkManuscriptToAuthor: (trackingId: string, authorUserId: string, authorEmail: string) => Promise<{ success: boolean; message: string }>;
-  deleteArticle: (id: string) => void;
+  deleteArticle: (id: string) => Promise<{ success: boolean; error?: string }>;
   incrementArticleViews: (id: string) => void;
   incrementArticleDownloads: (id: string) => void;
   // Editorial Board Operations
   updateEditorialMember: (id: string, member: Partial<EditorialMember>) => void;
   addEditorialMember: (member: Omit<EditorialMember, 'id'>) => void;
-  deleteEditorialMember: (id: string) => void;
+  deleteEditorialMember: (id: string) => Promise<{ success: boolean; error?: string }>;
   // International Advisory Board Operations
   updateAdvisoryMember: (id: string, member: Partial<AdvisoryBoardMember>) => void;
   addAdvisoryMember: (member: Omit<AdvisoryBoardMember, 'id'>) => void;
-  deleteAdvisoryMember: (id: string) => void;
+  deleteAdvisoryMember: (id: string) => Promise<{ success: boolean; error?: string }>;
   resetAdvisoryBoardToDefaults: () => void;
   // Peer Reviewers & Reviewer Applications
   applyReviewer: (data: Omit<Reviewer, 'id' | 'status' | 'appliedDate'>) => Promise<boolean>;
   updateReviewer: (id: string, update: Partial<Reviewer>) => void;
   acceptReviewer: (id: string, adminNotes?: string) => void;
   rejectReviewer: (id: string, adminNotes?: string) => void;
-  deleteReviewer: (id: string) => void;
+  deleteReviewer: (id: string) => Promise<{ success: boolean; error?: string }>;
   addReviewer: (reviewer: Omit<Reviewer, 'id' | 'appliedDate'>) => void;
   // Author Accounts & Authentication (Submission & Downloads Access Control)
   authorAccounts: AuthorAccount[];
@@ -357,6 +366,7 @@ interface JournalContextType {
   saveGuidelineDraft: (draft: GuidelineDocument) => Promise<{ success: boolean; error?: string }>;
   publishGuideline: (docToPublish: GuidelineDocument) => Promise<{ success: boolean; error?: string }>;
   unpublishGuideline: (slug: GuidelineSlug) => Promise<{ success: boolean; error?: string }>;
+  deleteGuideline: (slug: GuidelineSlug) => Promise<{ success: boolean; error?: string }>;
   uploadGuidelineAttachment: (
     slug: GuidelineSlug,
     file: File,
@@ -370,6 +380,23 @@ interface JournalContextType {
   uploadPublisherConsentImage: (file: File) => Promise<{ success: boolean; record?: PublisherConsentImageRecord; error?: string }>;
   publishPublisherConsentImage: (record?: PublisherConsentImageRecord) => Promise<{ success: boolean; error?: string }>;
   unpublishPublisherConsentImage: () => Promise<{ success: boolean; error?: string }>;
+  deletePublisherConsentImage: () => Promise<{ success: boolean; error?: string }>;
+  // Admin Activity Log & Recovery Bin
+  activityLogs: AdminActivityLogEntry[];
+  trashItems: CmsTrashItem[];
+  refreshActivityLogs: () => Promise<void>;
+  refreshTrashItems: () => Promise<void>;
+  restoreTrashItem: (trashId: string) => Promise<{ success: boolean; error?: string }>;
+  purgeTrashItem: (trashId: string) => Promise<{ success: boolean; error?: string }>;
+  logAdminActivity: (params: {
+    contentType: string;
+    recordId: string;
+    recordTitle: string;
+    operation: AdminActivityOperation;
+    status: 'success' | 'failed';
+    details?: string;
+    errorMessage?: string;
+  }) => Promise<void>;
 }
 
 const JournalContext = createContext<JournalContextType | undefined>(undefined);
@@ -830,7 +857,7 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const [isLiveEditMode, setIsLiveEditMode] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<string>('home');
-  const [adminActiveSubTab, setAdminActiveSubTab] = useState<'submissions' | 'texts' | 'board' | 'advisory' | 'reviewers' | 'assets' | 'security' | 'downloads' | 'publication' | 'drive' | 'volumes' | 'drive-paper' | 'disciplines-tracks' | 'current-issue' | 'guidelines-mgmt'>('submissions');
+  const [adminActiveSubTab, setAdminActiveSubTab] = useState<'submissions' | 'texts' | 'board' | 'advisory' | 'reviewers' | 'assets' | 'security' | 'downloads' | 'publication' | 'drive' | 'volumes' | 'drive-paper' | 'disciplines-tracks' | 'current-issue' | 'guidelines-mgmt' | 'activity-log'>('submissions');
   const [selectedArticleForView, setSelectedArticleForView] = useState<Article | null>(null);
 
   // Dynamic Guidelines Management State (Single Source of Truth from Firestore)
@@ -843,6 +870,10 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [publishedConsentImage, setPublishedConsentImage] = useState<PublisherConsentImageRecord | null>(null);
   const [adminConsentImage, setAdminConsentImage] = useState<PublisherConsentImageRecord | null>(null);
   const [draftConsentImage, setDraftConsentImage] = useState<PublisherConsentImageRecord | null>(null);
+
+  // Admin Activity Log & Recovery Bin State
+  const [activityLogs, setActivityLogs] = useState<AdminActivityLogEntry[]>([]);
+  const [trashItems, setTrashItems] = useState<CmsTrashItem[]>([]);
 
   const [currentIssueConfig, setCurrentIssueConfig] = useState<CurrentIssuePageConfig>(() => {
     try {
@@ -1974,9 +2005,11 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
     const loadAdminDraftAndRevisions = async () => {
       try {
-        const [draftSnap, revSnap] = await Promise.allSettled([
+        const [draftSnap, revSnap, logsRes, trashRes] = await Promise.allSettled([
           getDoc(doc(db, 'journal_content', 'draft')),
-          getDocs(query(collection(db, 'cms_revisions'), limit(20)))
+          getDocs(query(collection(db, 'cms_revisions'), limit(20))),
+          fetchAdminActivityLogs(100),
+          fetchRecoveryBinItems(60)
         ]);
 
         if (cancelled) return;
@@ -1996,6 +2029,13 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
           });
           revList.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
           setCmsRevisions(revList);
+        }
+
+        if (logsRes.status === 'fulfilled') {
+          setActivityLogs(logsRes.value);
+        }
+        if (trashRes.status === 'fulfilled') {
+          setTrashItems(trashRes.value);
         }
       } catch (e) {
         if (!isFirestoreQuotaError(e)) {
@@ -2324,9 +2364,26 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
       safeLocalStorageSet('chssh_journal_content', JSON.stringify(finalContent));
       safeLocalStorageSet('chssh_cms_draft_content', JSON.stringify(finalContent));
 
+      logAdminActivity({
+        contentType: 'Journal Information & CMS',
+        recordId: 'journal_content/main',
+        recordTitle: summary || 'Website & Journal CMS Content',
+        operation: 'Published',
+        status: 'success',
+        details: 'Published CMS updates to live website'
+      }).catch(() => {});
+
       return { success: true };
     } catch (err: any) {
       console.error('Error publishing CMS changes to Firestore:', err);
+      logAdminActivity({
+        contentType: 'Journal Information & CMS',
+        recordId: 'journal_content/main',
+        recordTitle: summary || 'Website & Journal CMS Content',
+        operation: 'Published',
+        status: 'failed',
+        errorMessage: err?.message || 'Failed to publish changes to Firestore.'
+      }).catch(() => {});
       return { success: false, error: err?.message || 'Failed to publish changes to Firestore.' };
     } finally {
       setIsPublishingDraft(false);
@@ -2852,48 +2909,301 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return resultingArticle;
   };
 
-  const removePublishedPaper = (articleId: string) => {
-    if (!assertAdmin('removePublishedPaper')) return;
-    deletePublishedPaperFile(articleId).catch(e => console.warn(e));
-    try {
-      localStorage.removeItem(`chssh_pub_file_${articleId}`);
-    } catch (e) {
-      console.warn('LocalStorage error removing pub file:', e);
+  // Collect all Firebase Storage paths still actively referenced by other records
+  const collectOtherActiveStoragePaths = (excludeRecordId?: string): string[] => {
+    const paths: string[] = [];
+    articles.forEach((art) => {
+      if (art.id === excludeRecordId) return;
+      if (art.publishedStoragePath) paths.push(art.publishedStoragePath);
+      if (art.storagePath) paths.push(art.storagePath);
+    });
+    Object.values(uploadedAssets || {}).forEach((asset) => {
+      if (!asset || asset.id === excludeRecordId) return;
+      if (asset.storagePath) paths.push(asset.storagePath);
+    });
+    if (excludeRecordId !== 'publisher_consent') {
+      if (adminConsentImage?.storagePath) paths.push(adminConsentImage.storagePath);
+      if (draftConsentImage?.storagePath) paths.push(draftConsentImage.storagePath);
+      if (publishedConsentImage?.storagePath) paths.push(publishedConsentImage.storagePath);
     }
-    setArticles(prev =>
-      prev.map(art => {
-        if (art.id !== articleId) return art;
-        const updated: Article = {
-          ...art,
-          publishedFileDataUrl: undefined,
-          publishedFileName: undefined,
-          publishedFileSize: undefined,
-          publishedFileType: undefined,
-          publishedUploadedAt: undefined,
-          publishedStoragePath: undefined,
-          publishedDownloadURL: undefined,
-          publishedMimeType: undefined
-        };
-        try {
-          const artDocRef = doc(db, 'articles', articleId);
-          updateDoc(artDocRef, {
-            publishedFileDataUrl: deleteField(),
-            publishedFileName: deleteField(),
-            publishedFileSize: deleteField(),
-            publishedFileType: deleteField(),
-            publishedUploadedAt: deleteField(),
-            publishedStoragePath: deleteField(),
-            publishedDownloadURL: deleteField(),
-            publishedMimeType: deleteField()
-          }).catch(err => {
-            console.warn('Error deleting published paper fields in Firestore:', err);
-          });
-        } catch (err) {
-          console.warn('Firestore removePublishedPaper error:', err);
+    Object.entries(adminGuidelines || {}).forEach(([slug, g]) => {
+      if (slug === excludeRecordId || !g?.attachments) return;
+      g.attachments.forEach((a) => {
+        if (a.storagePath) paths.push(a.storagePath);
+      });
+    });
+    Object.entries(guidelineDrafts || {}).forEach(([slug, g]) => {
+      if (slug === excludeRecordId || !g?.attachments) return;
+      g.attachments.forEach((a) => {
+        if (a.storagePath) paths.push(a.storagePath);
+      });
+    });
+    return paths;
+  };
+
+  const logAdminActivity = async (params: {
+    contentType: string;
+    recordId: string;
+    recordTitle: string;
+    operation: AdminActivityOperation;
+    status: 'success' | 'failed' | 'failure';
+    details?: string;
+    errorMessage?: string;
+  }): Promise<void> => {
+    const entry = await recordAdminActivity({
+      contentType: params.contentType,
+      recordId: params.recordId,
+      contentTitle: params.recordTitle,
+      operation: params.operation,
+      status: params.status === 'success' ? 'success' : 'failure',
+      details: params.details,
+      errorMessage: params.errorMessage
+    });
+    if (entry) {
+      setActivityLogs((prev) => [entry, ...prev].slice(0, 120));
+    }
+  };
+
+  const refreshActivityLogs = async (): Promise<void> => {
+    if (!isAdmin) return;
+    const logs = await fetchAdminActivityLogs(100);
+    setActivityLogs(logs);
+  };
+
+  const refreshTrashItems = async (): Promise<void> => {
+    if (!isAdmin) return;
+    const items = await fetchRecoveryBinItems(60);
+    setTrashItems(items);
+  };
+
+  const backupDeletedItem = async (params: {
+    contentType: CmsTrashContentType;
+    sourceCollection: string;
+    sourceDocId: string;
+    title: string;
+    subtitle?: string;
+    storagePath?: string;
+    recordSnapshot: unknown;
+  }) => {
+    const saved = await saveToRecoveryBin({
+      contentType: params.contentType,
+      originalId: params.sourceDocId,
+      sourceCollection: params.sourceCollection,
+      title: params.title,
+      subtitle: params.subtitle,
+      storagePath: params.storagePath,
+      record: params.recordSnapshot
+    });
+    if (saved) {
+      setTrashItems((prev) => [saved, ...prev].slice(0, 80));
+    }
+  };
+
+  const restoreTrashItem = async (trashId: string): Promise<{ success: boolean; error?: string }> => {
+    if (!assertAdmin('restoreTrashItem')) {
+      return { success: false, error: 'Unauthorized: Verified CHSSH administrator sign-in required.' };
+    }
+    const target = trashItems.find((t) => t.id === trashId);
+    if (!target) {
+      return { success: false, error: 'Recovery item not found.' };
+    }
+
+    const docId = target.originalId;
+    try {
+      const parsed = JSON.parse(target.snapshotJson);
+      if (!parsed || typeof parsed !== 'object') {
+        return { success: false, error: 'Backup snapshot could not be parsed.' };
+      }
+
+      if (target.contentType === 'article') {
+        const restoredArticle = parsed as Article;
+        await setDoc(doc(db, 'articles', docId), cleanForFirestore(restoredArticle));
+        setArticles((prev) => [restoredArticle, ...prev.filter((a) => a.id !== restoredArticle.id)]);
+      } else if (target.contentType === 'editorial_member') {
+        const restored = parsed as EditorialMember;
+        await setDoc(doc(db, 'editorial_board', docId), cleanForFirestore(restored));
+        setEditorialBoard((prev) => [...prev.filter((m) => m.id !== restored.id), restored]);
+      } else if (target.contentType === 'advisory_member') {
+        const restored = parsed as AdvisoryBoardMember;
+        await setDoc(doc(db, 'advisory_board', docId), cleanForFirestore(restored));
+        setAdvisoryBoard((prev) => [...prev.filter((m) => m.id !== restored.id), restored]);
+      } else if (target.contentType === 'reviewer') {
+        const restored = parsed as Reviewer;
+        await setDoc(doc(db, 'reviewers', docId), cleanForFirestore(restored));
+        setReviewers((prev) => [restored, ...prev.filter((r) => r.id !== restored.id)]);
+      } else if (target.contentType === 'journal_asset') {
+        const restored = parsed as JournalUploadedAsset;
+        await setDoc(doc(db, 'journal_assets', docId), cleanForFirestore(restored), { merge: true });
+        setUploadedAssets((prev) => {
+          const next = { ...prev, [restored.id]: restored };
+          setDoc(
+            doc(db, 'journal_content', 'assets'),
+            { assets: cleanForFirestore(next), updatedAt: new Date().toISOString() },
+            { merge: true }
+          ).catch(() => {});
+          return next;
+        });
+      } else if (target.contentType === 'volume') {
+        const restored = parsed as JournalVolume;
+        await setDoc(doc(db, 'journal_volumes', docId), cleanForFirestore(restored));
+        setVolumes((prev) => [restored, ...prev.filter((v) => v.id !== restored.id)]);
+      } else if (target.contentType === 'issue') {
+        const restored = parsed as JournalIssue;
+        await setDoc(doc(db, 'journal_issues', docId), cleanForFirestore(restored));
+        setIssues((prev) => [restored, ...prev.filter((i) => i.id !== restored.id)]);
+      } else if (target.contentType === 'guideline') {
+        const restored = parsed as GuidelineDocument;
+        const slug = restored.slug;
+        const batch = writeBatch(db);
+        batch.set(doc(db, 'guideline_drafts', slug), cleanForFirestore({ ...restored, status: 'draft' }));
+        if (restored.status === 'published') {
+          batch.set(doc(db, 'guidelines', slug), cleanForFirestore(restored));
         }
-        return updated;
-      })
-    );
+        await batch.commit();
+        setGuidelineDrafts((prev) => ({ ...prev, [slug]: restored }));
+        setAdminGuidelines((prev) => ({ ...prev, [slug]: restored }));
+        if (restored.status === 'published') {
+          setPublishedGuidelines((prev) => ({ ...prev, [slug]: restored }));
+        }
+      } else if (target.contentType === 'publisher_consent') {
+        const restored = parsed as PublisherConsentImageRecord;
+        const draftCopy: PublisherConsentImageRecord = { ...restored, status: 'draft', updatedAt: new Date().toISOString() };
+        await setDoc(doc(db, 'publisher_consent_drafts', 'active'), cleanForFirestore(draftCopy));
+        const resolved = await resolvePublisherConsentImageRecord(draftCopy);
+        setDraftConsentImage(resolved);
+      } else if (target.sourceCollection) {
+        await setDoc(doc(db, target.sourceCollection, docId), cleanForFirestore(parsed));
+      }
+
+      await removeFromRecoveryBin(trashId);
+      setTrashItems((prev) => prev.filter((item) => item.id !== trashId));
+
+      await logAdminActivity({
+        contentType: target.contentType,
+        recordId: docId,
+        recordTitle: target.title,
+        operation: 'Restored',
+        status: 'success',
+        details: `Restored from Recovery Bin back to ${target.sourceCollection || target.contentType}`
+      });
+
+      return { success: true };
+    } catch (err: any) {
+      console.error('Error restoring recovery bin item:', err);
+      return { success: false, error: err?.message || 'Failed to restore item from Recovery Bin.' };
+    }
+  };
+
+  const purgeTrashItem = async (trashId: string): Promise<{ success: boolean; error?: string }> => {
+    if (!assertAdmin('purgeTrashItem')) {
+      return { success: false, error: 'Unauthorized: Verified CHSSH administrator sign-in required.' };
+    }
+    const target = trashItems.find((t) => t.id === trashId);
+    try {
+      await removeFromRecoveryBin(trashId);
+      setTrashItems((prev) => prev.filter((t) => t.id !== trashId));
+      if (target) {
+        await logAdminActivity({
+          contentType: target.contentType,
+          recordId: target.originalId,
+          recordTitle: target.title,
+          operation: 'Deleted',
+          status: 'success',
+          details: 'Permanently purged backup snapshot from Recovery Bin'
+        });
+      }
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Failed to purge backup item.' };
+    }
+  };
+
+  const removePublishedPaper = async (articleId: string): Promise<{ success: boolean; error?: string }> => {
+    if (!assertAdmin('removePublishedPaper')) {
+      return { success: false, error: 'Unauthorized: Verified CHSSH administrator sign-in required.' };
+    }
+    const existingArticle = articles.find((a) => a.id === articleId);
+    const oldStoragePath = existingArticle?.publishedStoragePath || existingArticle?.storagePath;
+    const oldChunkPrefix = existingArticle?.chunkPrefix || `pub_paper_${articleId}_part_`;
+    const oldTotalParts = existingArticle?.totalParts || 0;
+
+    try {
+      const artDocRef = doc(db, 'articles', articleId);
+      await updateDoc(artDocRef, {
+        publishedFileDataUrl: deleteField(),
+        publishedFileName: deleteField(),
+        publishedFileSize: deleteField(),
+        publishedFileType: deleteField(),
+        publishedUploadedAt: deleteField(),
+        publishedStoragePath: deleteField(),
+        publishedDownloadURL: deleteField(),
+        publishedMimeType: deleteField(),
+        totalParts: deleteField(),
+        chunkPrefix: deleteField()
+      });
+
+      // Clean up chunk docs & unreferenced storage object ONLY after Firestore succeeds
+      if (oldTotalParts > 0) {
+        await Promise.allSettled(
+          Array.from({ length: oldTotalParts }, (_, i) =>
+            deleteDoc(doc(db, 'journal_assets', `${oldChunkPrefix}${i}`))
+          )
+        );
+      }
+      deleteDoc(doc(db, 'journal_assets', `pub_paper_${articleId}`)).catch(() => {});
+
+      if (oldStoragePath && !oldStoragePath.startsWith('firestore_cloud://')) {
+        await safeDeleteStorageObjectIfUnreferenced(
+          oldStoragePath,
+          collectOtherActiveStoragePaths(articleId)
+        );
+      }
+
+      deletePublishedPaperFile(articleId).catch(() => {});
+      try {
+        localStorage.removeItem(`chssh_pub_file_${articleId}`);
+      } catch {}
+
+      setArticles((prev) =>
+        prev.map((art) =>
+          art.id === articleId
+            ? {
+                ...art,
+                publishedFileDataUrl: undefined,
+                publishedFileName: undefined,
+                publishedFileSize: undefined,
+                publishedFileType: undefined,
+                publishedUploadedAt: undefined,
+                publishedStoragePath: undefined,
+                publishedDownloadURL: undefined,
+                publishedMimeType: undefined
+              }
+            : art
+        )
+      );
+
+      await logAdminActivity({
+        contentType: 'Published Paper File',
+        recordId: articleId,
+        recordTitle: existingArticle?.title || articleId,
+        operation: 'Deleted',
+        status: 'success',
+        details: `Removed published PDF file (${existingArticle?.publishedFileName || 'document'})`
+      });
+
+      return { success: true };
+    } catch (err: any) {
+      console.error('Firestore removePublishedPaper error:', err);
+      await logAdminActivity({
+        contentType: 'Published Paper File',
+        recordId: articleId,
+        recordTitle: existingArticle?.title || articleId,
+        operation: 'Deleted',
+        status: 'failed',
+        errorMessage: err?.message || 'Failed to remove published PDF.'
+      });
+      return { success: false, error: formatConsentFirebaseError(err, 'Failed to remove published paper file.') };
+    }
   };
 
   const downloadOriginalManuscript = async (article: Article): Promise<void> => {
@@ -3429,18 +3739,75 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return { success: true, message: `Manuscript ${target.trackingId} successfully linked to your dashboard!` };
   };
 
-  const deleteArticle = (id: string) => {
-    if (!assertAdmin('deleteArticle')) return;
-    deleteOriginalManuscriptFile(id).catch(() => {});
-    deletePublishedPaperFile(id).catch(() => {});
-    setArticles(prev => prev.filter(art => art.id !== id));
+  const deleteArticle = async (id: string): Promise<{ success: boolean; error?: string }> => {
+    if (!assertAdmin('deleteArticle')) {
+      return { success: false, error: 'Unauthorized: Verified CHSSH administrator sign-in required.' };
+    }
+    const target = articles.find((a) => a.id === id);
     try {
+      if (target) {
+        const { fileDataUrl: _f1, publishedFileDataUrl: _f2, ...lightSnapshot } = target;
+        await backupDeletedItem({
+          contentType: 'article',
+          sourceCollection: 'articles',
+          sourceDocId: id,
+          title: target.title || target.trackingId || id,
+          subtitle: `${target.trackingId || ''} • ${target.status}`,
+          storagePath: target.publishedStoragePath || target.storagePath,
+          recordSnapshot: lightSnapshot
+        });
+      }
+
       const artDocRef = doc(db, 'articles', id);
-      deleteDoc(artDocRef).catch((err) => {
-        console.warn('Error deleting article in Firestore:', err);
+      await deleteDoc(artDocRef);
+
+      // Clean up associated Firebase Storage objects (only if unreferenced) & Firestore chunks
+      const otherPaths = collectOtherActiveStoragePaths(id);
+      if (target?.publishedStoragePath && !target.publishedStoragePath.startsWith('firestore_cloud://')) {
+        await safeDeleteStorageObjectIfUnreferenced(target.publishedStoragePath, otherPaths);
+      }
+      if (
+        target?.storagePath &&
+        target.storagePath !== target.publishedStoragePath &&
+        !target.storagePath.startsWith('firestore_cloud://')
+      ) {
+        await safeDeleteStorageObjectIfUnreferenced(target.storagePath, otherPaths);
+      }
+      if (target?.totalParts && target.totalParts > 0) {
+        const prefix = target.chunkPrefix || `pub_paper_${id}_part_`;
+        await Promise.allSettled(
+          Array.from({ length: target.totalParts }, (_, i) =>
+            deleteDoc(doc(db, 'journal_assets', `${prefix}${i}`))
+          )
+        );
+      }
+      deleteDoc(doc(db, 'journal_assets', `pub_paper_${id}`)).catch(() => {});
+      deleteOriginalManuscriptFile(id).catch(() => {});
+      deletePublishedPaperFile(id).catch(() => {});
+
+      setArticles((prev) => prev.filter((art) => art.id !== id));
+
+      await logAdminActivity({
+        contentType: 'Manuscript / Article',
+        recordId: id,
+        recordTitle: target?.title || id,
+        operation: 'Deleted',
+        status: 'success',
+        details: `Deleted article ${target?.trackingId || id} (backup saved to Recovery Bin)`
       });
-    } catch (err) {
-      console.warn('Firestore deleteArticle error:', err);
+
+      return { success: true };
+    } catch (err: any) {
+      console.error('Firestore deleteArticle error:', err);
+      await logAdminActivity({
+        contentType: 'Manuscript / Article',
+        recordId: id,
+        recordTitle: target?.title || id,
+        operation: 'Deleted',
+        status: 'failed',
+        errorMessage: err?.message || 'Failed to delete article.'
+      });
+      return { success: false, error: formatConsentFirebaseError(err, 'Failed to delete manuscript from database.') };
     }
   };
 
@@ -3501,13 +3868,40 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const deleteVolume = async (id: string): Promise<boolean> => {
     if (!assertAdmin('deleteVolume')) return false;
-    setVolumes(prev => prev.filter(v => v.id !== id));
+    const target = volumes.find((v) => v.id === id);
     try {
+      if (target) {
+        await backupDeletedItem({
+          contentType: 'volume',
+          sourceCollection: 'journal_volumes',
+          sourceDocId: id,
+          title: target.title || `Volume ${target.volumeNumber} (${target.year})`,
+          subtitle: `Year ${target.year}`,
+          recordSnapshot: target
+        });
+      }
       const volRef = doc(db, 'journal_volumes', id);
       await deleteDoc(volRef);
+      setVolumes(prev => prev.filter(v => v.id !== id));
+      await logAdminActivity({
+        contentType: 'Journal Volume',
+        recordId: id,
+        recordTitle: target?.title || `Volume ${target?.volumeNumber ?? ''}`,
+        operation: 'Deleted',
+        status: 'success',
+        details: 'Deleted volume record (backup saved to Recovery Bin)'
+      });
       return true;
-    } catch (err) {
+    } catch (err: any) {
       console.warn('Error deleting volume from Firestore:', err);
+      await logAdminActivity({
+        contentType: 'Journal Volume',
+        recordId: id,
+        recordTitle: target?.title || id,
+        operation: 'Deleted',
+        status: 'failed',
+        errorMessage: err?.message || 'Delete failed'
+      });
       return false;
     }
   };
@@ -3573,12 +3967,31 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const deleteIssue = async (id: string): Promise<boolean> => {
     if (!assertAdmin('deleteIssue')) return false;
-    setIssues(prev => prev.filter(i => i.id !== id));
+    const target = issues.find((i) => i.id === id);
     try {
+      if (target) {
+        await backupDeletedItem({
+          contentType: 'issue',
+          sourceCollection: 'journal_issues',
+          sourceDocId: id,
+          title: target.title || `Vol. ${target.volumeNumber}, Issue ${target.issueNumber}`,
+          subtitle: `${target.year} • ${target.status}`,
+          recordSnapshot: target
+        });
+      }
       const issueRef = doc(db, 'journal_issues', id);
       await deleteDoc(issueRef);
+      setIssues(prev => prev.filter(i => i.id !== id));
+      await logAdminActivity({
+        contentType: 'Journal Issue',
+        recordId: id,
+        recordTitle: target?.title || `Issue ${target?.issueNumber ?? ''}`,
+        operation: 'Deleted',
+        status: 'success',
+        details: 'Deleted issue record (backup saved to Recovery Bin)'
+      });
       return true;
-    } catch (err) {
+    } catch (err: any) {
       console.warn('Error deleting issue from Firestore:', err);
       return false;
     }
@@ -3652,6 +4065,14 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
         });
       }
       await batch.commit();
+      logAdminActivity({
+        contentType: 'Journal Issue',
+        recordId: issueId,
+        recordTitle: target.title || `Vol. ${target.volumeNumber}, Issue ${target.issueNumber}`,
+        operation: 'Published',
+        status: 'success',
+        details: 'Published issue and set as Current Issue'
+      }).catch(() => {});
     } catch (err) {
       console.warn('Firestore publishIssue error:', err);
     }
@@ -3679,6 +4100,14 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
         });
       }
       await batch.commit();
+      logAdminActivity({
+        contentType: 'Journal Issue',
+        recordId: issueId,
+        recordTitle: target?.title || issueId,
+        operation: 'Unpublished',
+        status: 'success',
+        details: 'Reverted issue to draft status'
+      }).catch(() => {});
       return true;
     } catch (err) {
       console.warn(err);
@@ -4335,24 +4764,63 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setEditorialBoard(prev => [...prev, newMember]);
     try {
       const memRef = doc(db, 'editorial_board', newMember.id);
-      setDoc(memRef, cleanForFirestore(newMember)).catch((err) => {
-        console.warn('Error adding editorial member in Firestore:', err);
-      });
+      setDoc(memRef, cleanForFirestore(newMember))
+        .then(() => {
+          logAdminActivity({
+            contentType: 'Editorial Board',
+            recordId: newMember.id,
+            recordTitle: newMember.name,
+            operation: 'Added',
+            status: 'success',
+            details: `${newMember.role} • ${newMember.affiliation}`
+          }).catch(() => {});
+        })
+        .catch((err) => {
+          console.warn('Error adding editorial member in Firestore:', err);
+        });
     } catch (err) {
       console.warn('Firestore addEditorialMember error:', err);
     }
   };
 
-  const deleteEditorialMember = (id: string) => {
-    if (!assertAdmin('deleteEditorialMember')) return;
-    setEditorialBoard(prev => prev.filter(m => m.id !== id));
+  const deleteEditorialMember = async (id: string): Promise<{ success: boolean; error?: string }> => {
+    if (!assertAdmin('deleteEditorialMember')) {
+      return { success: false, error: 'Unauthorized: Verified CHSSH administrator sign-in required.' };
+    }
+    const target = editorialBoard.find((m) => m.id === id);
     try {
-      const memRef = doc(db, 'editorial_board', id);
-      deleteDoc(memRef).catch((err) => {
-        console.warn('Error deleting editorial member in Firestore:', err);
+      if (target) {
+        await backupDeletedItem({
+          contentType: 'editorial_member',
+          sourceCollection: 'editorial_board',
+          sourceDocId: id,
+          title: target.name,
+          subtitle: `${target.role} • ${target.affiliation}`,
+          recordSnapshot: target
+        });
+      }
+      await deleteDoc(doc(db, 'editorial_board', id));
+      setEditorialBoard(prev => prev.filter(m => m.id !== id));
+      await logAdminActivity({
+        contentType: 'Editorial Board',
+        recordId: id,
+        recordTitle: target?.name || id,
+        operation: 'Deleted',
+        status: 'success',
+        details: 'Deleted editorial board member (backup saved to Recovery Bin)'
       });
-    } catch (err) {
-      console.warn('Firestore deleteEditorialMember error:', err);
+      return { success: true };
+    } catch (err: any) {
+      console.error('Firestore deleteEditorialMember error:', err);
+      await logAdminActivity({
+        contentType: 'Editorial Board',
+        recordId: id,
+        recordTitle: target?.name || id,
+        operation: 'Deleted',
+        status: 'failed',
+        errorMessage: err?.message || 'Delete failed'
+      });
+      return { success: false, error: formatConsentFirebaseError(err, 'Failed to delete editorial board member.') };
     }
   };
 
@@ -4364,9 +4832,20 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
         const updated = { ...m, ...memberUpdate };
         try {
           const memRef = doc(db, 'advisory_board', id);
-          updateDoc(memRef, cleanForFirestore(memberUpdate)).catch((err) => {
-            console.warn('Error updating advisory member in Firestore:', err);
-          });
+          updateDoc(memRef, cleanForFirestore(memberUpdate))
+            .then(() => {
+              logAdminActivity({
+                contentType: 'Advisory Board',
+                recordId: id,
+                recordTitle: updated.name,
+                operation: 'Edited',
+                status: 'success',
+                details: 'Updated advisory board member profile'
+              }).catch(() => {});
+            })
+            .catch((err) => {
+              console.warn('Error updating advisory member in Firestore:', err);
+            });
         } catch (err) {
           console.warn('Firestore updateAdvisoryMember error:', err);
         }
@@ -4384,24 +4863,63 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setAdvisoryBoard(prev => [...prev, newMember]);
     try {
       const memRef = doc(db, 'advisory_board', newMember.id);
-      setDoc(memRef, cleanForFirestore(newMember)).catch((err) => {
-        console.warn('Error adding advisory member in Firestore:', err);
-      });
+      setDoc(memRef, cleanForFirestore(newMember))
+        .then(() => {
+          logAdminActivity({
+            contentType: 'Advisory Board',
+            recordId: newMember.id,
+            recordTitle: newMember.name,
+            operation: 'Added',
+            status: 'success',
+            details: `${newMember.role} • ${newMember.affiliation}`
+          }).catch(() => {});
+        })
+        .catch((err) => {
+          console.warn('Error adding advisory member in Firestore:', err);
+        });
     } catch (err) {
       console.warn('Firestore addAdvisoryMember error:', err);
     }
   };
 
-  const deleteAdvisoryMember = (id: string) => {
-    if (!assertAdmin('deleteAdvisoryMember')) return;
-    setAdvisoryBoard(prev => prev.filter(m => m.id !== id));
+  const deleteAdvisoryMember = async (id: string): Promise<{ success: boolean; error?: string }> => {
+    if (!assertAdmin('deleteAdvisoryMember')) {
+      return { success: false, error: 'Unauthorized: Verified CHSSH administrator sign-in required.' };
+    }
+    const target = advisoryBoard.find((m) => m.id === id);
     try {
-      const memRef = doc(db, 'advisory_board', id);
-      deleteDoc(memRef).catch((err) => {
-        console.warn('Error deleting advisory member in Firestore:', err);
+      if (target) {
+        await backupDeletedItem({
+          contentType: 'advisory_member',
+          sourceCollection: 'advisory_board',
+          sourceDocId: id,
+          title: target.name,
+          subtitle: `${target.role} • ${target.affiliation}`,
+          recordSnapshot: target
+        });
+      }
+      await deleteDoc(doc(db, 'advisory_board', id));
+      setAdvisoryBoard(prev => prev.filter(m => m.id !== id));
+      await logAdminActivity({
+        contentType: 'Advisory Board',
+        recordId: id,
+        recordTitle: target?.name || id,
+        operation: 'Deleted',
+        status: 'success',
+        details: 'Deleted advisory board member (backup saved to Recovery Bin)'
       });
-    } catch (err) {
-      console.warn('Firestore deleteAdvisoryMember error:', err);
+      return { success: true };
+    } catch (err: any) {
+      console.error('Firestore deleteAdvisoryMember error:', err);
+      await logAdminActivity({
+        contentType: 'Advisory Board',
+        recordId: id,
+        recordTitle: target?.name || id,
+        operation: 'Deleted',
+        status: 'failed',
+        errorMessage: err?.message || 'Delete failed'
+      });
+      return { success: false, error: formatConsentFirebaseError(err, 'Failed to delete advisory board member.') };
     }
   };
 
@@ -4469,16 +4987,44 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
     updateReviewer(id, update);
   };
 
-  const deleteReviewer = (id: string) => {
-    if (!assertAdmin('deleteReviewer')) return;
-    setReviewers(prev => prev.filter(r => r.id !== id));
+  const deleteReviewer = async (id: string): Promise<{ success: boolean; error?: string }> => {
+    if (!assertAdmin('deleteReviewer')) {
+      return { success: false, error: 'Unauthorized: Verified CHSSH administrator sign-in required.' };
+    }
+    const target = reviewers.find((r) => r.id === id);
     try {
-      const revRef = doc(db, 'reviewers', id);
-      deleteDoc(revRef).catch((err) => {
-        console.warn('Error deleting reviewer in Firestore:', err);
+      if (target) {
+        await backupDeletedItem({
+          contentType: 'reviewer',
+          sourceCollection: 'reviewers',
+          sourceDocId: id,
+          title: target.name,
+          subtitle: `${target.affiliation} • ${target.status}`,
+          recordSnapshot: target
+        });
+      }
+      await deleteDoc(doc(db, 'reviewers', id));
+      setReviewers(prev => prev.filter(r => r.id !== id));
+      await logAdminActivity({
+        contentType: 'Peer Reviewer',
+        recordId: id,
+        recordTitle: target?.name || id,
+        operation: 'Deleted',
+        status: 'success',
+        details: 'Deleted peer reviewer record (backup saved to Recovery Bin)'
       });
-    } catch (err) {
-      console.warn('Firestore deleteReviewer error:', err);
+      return { success: true };
+    } catch (err: any) {
+      console.error('Firestore deleteReviewer error:', err);
+      await logAdminActivity({
+        contentType: 'Peer Reviewer',
+        recordId: id,
+        recordTitle: target?.name || id,
+        operation: 'Deleted',
+        status: 'failed',
+        errorMessage: err?.message || 'Delete failed'
+      });
+      return { success: false, error: formatConsentFirebaseError(err, 'Failed to delete peer reviewer.') };
     }
   };
 
@@ -4494,9 +5040,20 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setReviewers(prev => [newRev, ...prev]);
     try {
       const revRef = doc(db, 'reviewers', newRev.id);
-      setDoc(revRef, cleanForFirestore(newRev)).catch((err) => {
-        console.warn('Error adding reviewer in Firestore:', err);
-      });
+      setDoc(revRef, cleanForFirestore(newRev))
+        .then(() => {
+          logAdminActivity({
+            contentType: 'Peer Reviewer',
+            recordId: newRev.id,
+            recordTitle: newRev.name,
+            operation: 'Added',
+            status: 'success',
+            details: `${newRev.affiliation} (${newRev.status})`
+          }).catch(() => {});
+        })
+        .catch((err) => {
+          console.warn('Error adding reviewer in Firestore:', err);
+        });
     } catch (err) {
       console.warn('Firestore addReviewer error:', err);
     }
@@ -4504,9 +5061,12 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const uploadJournalAsset = (asset: JournalUploadedAsset) => {
     if (!assertAdmin('uploadJournalAsset')) return;
+    const isReplacement = Boolean(uploadedAssets?.[asset.id]);
     const assetToSave: JournalUploadedAsset = {
       ...asset,
       isUploaded: true,
+      status: asset.status || 'active',
+      isPublished: asset.isPublished !== false,
       uploadedAt: asset.uploadedAt || new Date().toISOString()
     };
     if (assetToSave.fileDataUrl) {
@@ -4552,33 +5112,188 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
       }
       return updated;
     });
+    logAdminActivity({
+      contentType: 'Journal Document / Asset',
+      recordId: asset.id,
+      recordTitle: asset.title || asset.fileName || asset.id,
+      operation: isReplacement ? 'Replaced' : 'Added',
+      status: 'success',
+      details: `Saved file "${asset.fileName}" (${asset.fileSize || 'document'})`
+    }).catch(() => {});
   };
 
-  const deleteJournalAsset = (assetId: string) => {
-    if (!assertAdmin('deleteJournalAsset')) return;
-    deleteAssetFile(assetId).catch(e => console.warn(e));
-    setUploadedAssets(prev => {
-      const copy = { ...prev };
-      delete copy[assetId];
-      try {
-        const assetDocRef = doc(db, 'journal_assets', assetId);
-        deleteDoc(assetDocRef).catch(e => console.warn(e));
-      } catch (e) {
-        console.warn(e);
+  const toggleJournalAssetPublish = async (
+    assetId: string,
+    published: boolean
+  ): Promise<{ success: boolean; error?: string }> => {
+    if (!assertAdmin('toggleJournalAssetPublish')) {
+      return { success: false, error: 'Unauthorized: Verified CHSSH administrator sign-in required.' };
+    }
+    const existing = uploadedAssets?.[assetId];
+    if (!existing) {
+      return { success: false, error: 'Document asset not found.' };
+    }
+    const now = new Date().toISOString();
+    const nextStatus = published ? 'active' : 'unpublished';
+    const updatedAsset: JournalUploadedAsset = {
+      ...existing,
+      status: nextStatus,
+      isPublished: published,
+      updatedAt: now
+    };
+    try {
+      const { fileDataUrl: _discard, ...firestoreAsset } = updatedAsset;
+      const toWrite =
+        updatedAsset.fileDataUrl && updatedAsset.fileDataUrl.length <= 450000
+          ? updatedAsset
+          : firestoreAsset;
+      await setDoc(doc(db, 'journal_assets', assetId), cleanForFirestore(toWrite), { merge: true });
+      if (assetId === 'cover_page') {
+        await setDoc(
+          doc(db, 'journal_assets', 'active_pdf'),
+          cleanForFirestore({ ...toWrite, id: 'active_pdf' }),
+          { merge: true }
+        );
       }
-      try {
-        const assetsDocRef = doc(db, 'journal_content', 'assets');
-        setDoc(assetsDocRef, {
-          assets: cleanForFirestore(copy),
-          updatedAt: new Date().toISOString()
-        }).catch((err) => {
-          console.warn('Error deleting journal asset in Firestore:', err);
+
+      const nextMap = { ...uploadedAssets, [assetId]: updatedAsset };
+      const lightweightAssets: Record<string, JournalUploadedAsset> = {};
+      Object.entries(nextMap).forEach(([k, item]) => {
+        if (!item) return;
+        if (item.fileDataUrl && item.fileDataUrl.length > 250000) {
+          const { fileDataUrl: _d, ...rest } = item;
+          lightweightAssets[k] = rest as JournalUploadedAsset;
+        } else {
+          lightweightAssets[k] = item;
+        }
+      });
+      await setDoc(
+        doc(db, 'journal_content', 'assets'),
+        { assets: cleanForFirestore(lightweightAssets), updatedAt: now },
+        { merge: true }
+      );
+
+      setUploadedAssets(nextMap);
+
+      await logAdminActivity({
+        contentType: 'Journal Document / Asset',
+        recordId: assetId,
+        recordTitle: existing.title || existing.fileName || assetId,
+        operation: published ? 'Published' : 'Unpublished',
+        status: 'success',
+        details: published ? 'Made visible on public Downloads page' : 'Hidden from public Downloads page'
+      });
+
+      return { success: true };
+    } catch (err: any) {
+      console.error('Error toggling journal asset publish state:', err);
+      await logAdminActivity({
+        contentType: 'Journal Document / Asset',
+        recordId: assetId,
+        recordTitle: existing.title || assetId,
+        operation: published ? 'Published' : 'Unpublished',
+        status: 'failed',
+        errorMessage: err?.message || 'Update failed'
+      });
+      return { success: false, error: formatConsentFirebaseError(err, 'Failed to update publication status.') };
+    }
+  };
+
+  const deleteJournalAsset = async (assetId: string): Promise<{ success: boolean; error?: string }> => {
+    if (!assertAdmin('deleteJournalAsset')) {
+      return { success: false, error: 'Unauthorized: Verified CHSSH administrator sign-in required.' };
+    }
+    const existing = uploadedAssets?.[assetId];
+    try {
+      if (existing) {
+        const { fileDataUrl: _discard, ...lightSnapshot } = existing;
+        await backupDeletedItem({
+          contentType: 'journal_asset',
+          sourceCollection: 'journal_assets',
+          sourceDocId: assetId,
+          title: existing.title || existing.fileName || assetId,
+          subtitle: `${existing.fileName || ''} • ${existing.fileSize || ''}`,
+          storagePath: existing.storagePath,
+          recordSnapshot: lightSnapshot
         });
-      } catch (err) {
-        console.warn('Firestore deleteJournalAsset error:', err);
       }
-      return copy;
-    });
+
+      // 1. Delete primary Firestore document
+      await deleteDoc(doc(db, 'journal_assets', assetId));
+
+      // 2. Delete active_pdf mirror if deleting cover_page
+      if (assetId === 'cover_page') {
+        await deleteDoc(doc(db, 'journal_assets', 'active_pdf')).catch(() => {});
+      }
+
+      // 3. Delete any chunk documents
+      if (existing?.totalParts && existing.totalParts > 0) {
+        const prefix = existing.chunkPrefix || `${assetId}_part_`;
+        await Promise.allSettled(
+          Array.from({ length: existing.totalParts }, (_, i) =>
+            deleteDoc(doc(db, 'journal_assets', `${prefix}${i}`))
+          )
+        );
+      }
+
+      // 4. Update journal_content/assets index
+      const copy = { ...uploadedAssets };
+      delete copy[assetId];
+      if (assetId === 'cover_page') {
+        delete copy['active_pdf'];
+      }
+      const lightweightAssets: Record<string, JournalUploadedAsset> = {};
+      Object.entries(copy).forEach(([k, item]) => {
+        if (!item) return;
+        if (item.fileDataUrl && item.fileDataUrl.length > 250000) {
+          const { fileDataUrl: _d, ...rest } = item;
+          lightweightAssets[k] = rest as JournalUploadedAsset;
+        } else {
+          lightweightAssets[k] = item;
+        }
+      });
+      await setDoc(doc(db, 'journal_content', 'assets'), {
+        assets: cleanForFirestore(lightweightAssets),
+        updatedAt: new Date().toISOString()
+      });
+
+      // 5. Delete Firebase Storage object ONLY if no other record references it
+      if (existing?.storagePath) {
+        await safeDeleteStorageObjectIfUnreferenced(
+          existing.storagePath,
+          collectOtherActiveStoragePaths(assetId)
+        );
+      }
+
+      // 6. Clean local IndexedDB cache & state
+      deleteAssetFile(assetId).catch(() => {});
+      if (assetId === 'cover_page') {
+        deleteAssetFile('active_pdf').catch(() => {});
+      }
+      setUploadedAssets(copy);
+
+      await logAdminActivity({
+        contentType: 'Journal Document / Asset',
+        recordId: assetId,
+        recordTitle: existing?.title || existing?.fileName || assetId,
+        operation: 'Deleted',
+        status: 'success',
+        details: `Deleted file "${existing?.fileName || assetId}" from database and storage`
+      });
+
+      return { success: true };
+    } catch (err: any) {
+      console.error('Firestore deleteJournalAsset error:', err);
+      await logAdminActivity({
+        contentType: 'Journal Document / Asset',
+        recordId: assetId,
+        recordTitle: existing?.title || assetId,
+        operation: 'Deleted',
+        status: 'failed',
+        errorMessage: err?.message || 'Delete failed'
+      });
+      return { success: false, error: formatConsentFirebaseError(err, 'Failed to delete document asset.') };
+    }
   };
 
   const resetAssetToDefault = (_assetId: string) => {
@@ -4595,7 +5310,7 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if (!assertAdmin('uploadPdfAsset')) {
       throw new Error('Unauthorized: Only administrators can upload PDFs.');
     }
-    const previous = uploadedAssets?.[slotId] || uploadedAssets?.['active_pdf'];
+    const previous = uploadedAssets?.[slotId] || (slotId === 'cover_page' ? uploadedAssets?.['active_pdf'] : undefined);
 
     // Complete Flow: Validation -> Storage attempt -> Persistent Firestore cloud storage -> Active state
     const savedAsset = await uploadAndPersistPdfAsset(
@@ -4613,6 +5328,15 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
       [slotId]: savedAsset,
       ...(slotId === 'cover_page' ? { active_pdf: { ...savedAsset, id: 'active_pdf' } } : {})
     }));
+
+    logAdminActivity({
+      contentType: 'Journal Document / Asset',
+      recordId: slotId,
+      recordTitle: savedAsset.title || file.name,
+      operation: previous ? 'Replaced' : 'Added',
+      status: 'success',
+      details: `Uploaded "${file.name}" (${savedAsset.fileSize})`
+    }).catch(() => {});
 
     return savedAsset;
   };
@@ -4913,6 +5637,14 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
       const payload = buildCleanGuidelinePayload(draft, 'draft');
       await setDoc(doc(db, 'guideline_drafts', draft.slug), payload);
       setGuidelineDrafts(prev => ({ ...prev, [draft.slug]: payload }));
+      logAdminActivity({
+        contentType: 'Guideline',
+        recordId: draft.slug,
+        recordTitle: draft.title,
+        operation: 'Edited',
+        status: 'success',
+        details: 'Saved guideline draft'
+      }).catch(() => {});
       return { success: true };
     } catch (err: any) {
       console.error('Error saving guideline draft:', err);
@@ -4946,9 +5678,25 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setAdminGuidelines(prev => ({ ...prev, [docToPublish.slug]: payload }));
       setGuidelineDrafts(prev => ({ ...prev, [docToPublish.slug]: payload }));
       setPublishedGuidelines(prev => ({ ...prev, [docToPublish.slug]: payload }));
+      logAdminActivity({
+        contentType: 'Guideline',
+        recordId: docToPublish.slug,
+        recordTitle: payload.title,
+        operation: 'Published',
+        status: 'success',
+        details: `Published version v${nextVersion}`
+      }).catch(() => {});
       return { success: true };
     } catch (err: any) {
       console.error('Error publishing guideline:', err);
+      logAdminActivity({
+        contentType: 'Guideline',
+        recordId: docToPublish.slug,
+        recordTitle: docToPublish.title,
+        operation: 'Published',
+        status: 'failed',
+        errorMessage: err?.message || 'Publish failed'
+      }).catch(() => {});
       return { success: false, error: formatConsentFirebaseError(err, 'Failed to publish guideline to Firestore.') };
     }
   };
@@ -4978,10 +5726,96 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
         delete next[slug];
         return next;
       });
+      logAdminActivity({
+        contentType: 'Guideline',
+        recordId: slug,
+        recordTitle: source.title,
+        operation: 'Unpublished',
+        status: 'success',
+        details: 'Hidden from public pages without deleting'
+      }).catch(() => {});
       return { success: true };
     } catch (err: any) {
       console.error('Error unpublishing guideline:', err);
       return { success: false, error: formatConsentFirebaseError(err, 'Failed to unpublish guideline.') };
+    }
+  };
+
+  const deleteGuideline = async (
+    slug: GuidelineSlug
+  ): Promise<{ success: boolean; error?: string }> => {
+    if (!assertAdmin('deleteGuideline')) {
+      return { success: false, error: 'Unauthorized: Verified CHSSH administrator sign-in required.' };
+    }
+
+    const source = adminGuidelines[slug] || guidelineDrafts[slug] || publishedGuidelines[slug];
+    if (!source) {
+      return { success: false, error: 'No saved guideline document found to delete.' };
+    }
+
+    try {
+      await backupDeletedItem({
+        contentType: 'guideline',
+        sourceCollection: 'guidelines',
+        sourceDocId: slug,
+        title: source.title,
+        subtitle: `${slug} • v${source.version || 1}`,
+        recordSnapshot: source
+      });
+
+      const batch = writeBatch(db);
+      batch.delete(doc(db, 'guidelines', slug));
+      batch.delete(doc(db, 'guideline_drafts', slug));
+      await batch.commit();
+
+      // Clean up unreferenced attachment storage objects
+      const otherPaths = collectOtherActiveStoragePaths(slug);
+      for (const att of source.attachments || []) {
+        if (att.storagePath) {
+          await safeDeleteStorageObjectIfUnreferenced(att.storagePath, otherPaths);
+        }
+        if (att.assetSlotId) {
+          deleteDoc(doc(db, 'journal_assets', att.assetSlotId)).catch(() => {});
+        }
+      }
+
+      setAdminGuidelines(prev => {
+        const next = { ...prev };
+        delete next[slug];
+        return next;
+      });
+      setGuidelineDrafts(prev => {
+        const next = { ...prev };
+        delete next[slug];
+        return next;
+      });
+      setPublishedGuidelines(prev => {
+        const next = { ...prev };
+        delete next[slug];
+        return next;
+      });
+
+      await logAdminActivity({
+        contentType: 'Guideline',
+        recordId: slug,
+        recordTitle: source.title,
+        operation: 'Deleted',
+        status: 'success',
+        details: 'Deleted guideline and attachments (backup saved to Recovery Bin)'
+      });
+
+      return { success: true };
+    } catch (err: any) {
+      console.error('Error deleting guideline:', err);
+      await logAdminActivity({
+        contentType: 'Guideline',
+        recordId: slug,
+        recordTitle: source.title,
+        operation: 'Deleted',
+        status: 'failed',
+        errorMessage: err?.message || 'Delete failed'
+      });
+      return { success: false, error: formatConsentFirebaseError(err, 'Failed to delete guideline.') };
     }
   };
 
@@ -4996,6 +5830,14 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
     try {
       const attachment = await uploadGuidelineAttachmentFile(slug, file, title, description);
+      logAdminActivity({
+        contentType: 'Guideline Attachment',
+        recordId: attachment.id,
+        recordTitle: attachment.title || file.name,
+        operation: 'Added',
+        status: 'success',
+        details: `Uploaded "${file.name}" (${attachment.fileSize}) to ${slug}`
+      }).catch(() => {});
       return { success: true, attachment };
     } catch (err: any) {
       console.error('Error uploading guideline attachment:', err);
@@ -5044,6 +5886,7 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
     try {
       const previousDraft = draftConsentImage;
       const liveRecord = adminConsentImage;
+      const isReplacement = Boolean(previousDraft || liveRecord);
 
       const uploaded = await uploadPublisherConsentImageToStorage(file);
       const draftRecord = buildCleanConsentPayload(
@@ -5088,9 +5931,26 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
         deletePublisherConsentChunks(previousDraft.chunkPrefix, previousDraft.totalParts).catch(() => {});
       }
 
+      logAdminActivity({
+        contentType: 'Publisher Consent Image',
+        recordId: 'publisher_consent/active',
+        recordTitle: uploaded.fileName,
+        operation: isReplacement ? 'Replaced' : 'Added',
+        status: 'success',
+        details: `Uploaded draft image "${uploaded.fileName}" (${uploaded.fileSize})`
+      }).catch(() => {});
+
       return { success: true, record: resolvedDraft };
     } catch (err: any) {
       console.error('Error uploading Publisher Consent image:', err);
+      logAdminActivity({
+        contentType: 'Publisher Consent Image',
+        recordId: 'publisher_consent/active',
+        recordTitle: file.name,
+        operation: 'Added',
+        status: 'failed',
+        errorMessage: err?.message || 'Upload failed'
+      }).catch(() => {});
       return {
         success: false,
         error: formatConsentFirebaseError(err, 'Failed to upload Publisher Consent Letter image.')
@@ -5146,6 +6006,15 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
         deletePublisherConsentChunks(previousLive.chunkPrefix, previousLive.totalParts).catch(() => {});
       }
 
+      logAdminActivity({
+        contentType: 'Publisher Consent Image',
+        recordId: 'publisher_consent/active',
+        recordTitle: publishedPayload.fileName,
+        operation: 'Published',
+        status: 'success',
+        details: 'Published live under About the Journal -> Publisher Information'
+      }).catch(() => {});
+
       return { success: true };
     } catch (err: any) {
       console.error('Error publishing Publisher Consent image:', err);
@@ -5189,12 +6058,102 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setDraftConsentImage(resolvedUnpublished);
       setPublishedConsentImage(null);
 
+      logAdminActivity({
+        contentType: 'Publisher Consent Image',
+        recordId: 'publisher_consent/active',
+        recordTitle: unpublishedPayload.fileName,
+        operation: 'Unpublished',
+        status: 'success',
+        details: 'Hidden from public Publisher Information page'
+      }).catch(() => {});
+
       return { success: true };
     } catch (err: any) {
       console.error('Error unpublishing Publisher Consent image:', err);
       return {
         success: false,
         error: formatConsentFirebaseError(err, 'Failed to unpublish Publisher Consent image.')
+      };
+    }
+  };
+
+  const deletePublisherConsentImage = async (): Promise<{ success: boolean; error?: string }> => {
+    if (!assertAdmin('deletePublisherConsentImage')) {
+      return { success: false, error: 'Unauthorized: Verified CHSSH administrator sign-in required.' };
+    }
+    const liveRec = adminConsentImage || publishedConsentImage;
+    const draftRec = draftConsentImage;
+    const primary = draftRec || liveRec;
+    if (!primary) {
+      return { success: false, error: 'No Publisher Consent image found to delete.' };
+    }
+
+    try {
+      // Save metadata backup to Recovery Bin (without giant base64 payload if too large)
+      const safeBackup = buildCleanConsentPayload(primary, primary.status);
+      await backupDeletedItem({
+        contentType: 'publisher_consent',
+        sourceCollection: 'publisher_consent',
+        sourceDocId: 'active',
+        title: primary.fileName || 'Publisher Consent Letter Image',
+        subtitle: `${primary.fileSize || ''} • ${primary.status}`,
+        storagePath: primary.storagePath,
+        recordSnapshot: safeBackup
+      });
+
+      // 1. Delete Firestore docs first
+      const batch = writeBatch(db);
+      batch.delete(doc(db, 'publisher_consent', 'active'));
+      batch.delete(doc(db, 'publisher_consent_drafts', 'active'));
+      await batch.commit();
+
+      // 2. Delete associated chunks & unreferenced Firebase Storage objects
+      const otherPaths = collectOtherActiveStoragePaths('publisher_consent');
+      const pathsToClean = new Set<string>();
+      if (liveRec?.storagePath) pathsToClean.add(liveRec.storagePath);
+      if (draftRec?.storagePath) pathsToClean.add(draftRec.storagePath);
+      for (const p of pathsToClean) {
+        await safeDeleteStorageObjectIfUnreferenced(p, otherPaths);
+      }
+
+      if (liveRec?.chunkPrefix && liveRec.totalParts) {
+        await deletePublisherConsentChunks(liveRec.chunkPrefix, liveRec.totalParts).catch(() => {});
+      }
+      if (
+        draftRec?.chunkPrefix &&
+        draftRec.totalParts &&
+        draftRec.chunkPrefix !== liveRec?.chunkPrefix
+      ) {
+        await deletePublisherConsentChunks(draftRec.chunkPrefix, draftRec.totalParts).catch(() => {});
+      }
+
+      setAdminConsentImage(null);
+      setDraftConsentImage(null);
+      setPublishedConsentImage(null);
+
+      await logAdminActivity({
+        contentType: 'Publisher Consent Image',
+        recordId: 'publisher_consent/active',
+        recordTitle: primary.fileName || 'Publisher Consent Letter Image',
+        operation: 'Deleted',
+        status: 'success',
+        details: 'Permanently removed Publisher Consent image from database and storage'
+      });
+
+      return { success: true };
+    } catch (err: any) {
+      console.error('Error deleting Publisher Consent image:', err);
+      await logAdminActivity({
+        contentType: 'Publisher Consent Image',
+        recordId: 'publisher_consent/active',
+        recordTitle: primary.fileName || 'Publisher Consent Letter Image',
+        operation: 'Deleted',
+        status: 'failed',
+        errorMessage: err?.message || 'Delete failed'
+      });
+      return {
+        success: false,
+        error: formatConsentFirebaseError(err, 'Failed to delete Publisher Consent image.')
       };
     }
   };
@@ -5276,6 +6235,7 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
         resetContentToDefault,
         uploadJournalAsset,
         deleteJournalAsset,
+        toggleJournalAssetPublish,
         resetAssetToDefault,
         uploadPdfAsset,
         fetchActivePdf,
@@ -5368,13 +6328,22 @@ export const JournalProvider: React.FC<{ children: React.ReactNode }> = ({ child
         saveGuidelineDraft,
         publishGuideline,
         unpublishGuideline,
+        deleteGuideline,
         uploadGuidelineAttachment,
         publishedConsentImage,
         adminConsentImage,
         draftConsentImage,
         uploadPublisherConsentImage,
         publishPublisherConsentImage,
-        unpublishPublisherConsentImage
+        unpublishPublisherConsentImage,
+        deletePublisherConsentImage,
+        activityLogs,
+        trashItems,
+        refreshActivityLogs,
+        refreshTrashItems,
+        restoreTrashItem,
+        purgeTrashItem,
+        logAdminActivity
       }}
     >
       {children}

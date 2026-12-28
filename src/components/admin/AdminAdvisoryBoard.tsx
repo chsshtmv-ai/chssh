@@ -11,13 +11,14 @@ import {
   Building
 } from 'lucide-react';
 import { ImageUploadField } from './ImageUploadField';
+import { AdminConfirmModal } from './AdminConfirmModal';
 import { getInitials, getAvatarColor } from '../../utils/imageUtils';
 
 interface AdminAdvisoryBoardProps {
   advisoryBoard: AdvisoryBoardMember[];
   addAdvisoryMember: (member: Omit<AdvisoryBoardMember, 'id'>) => void;
   updateAdvisoryMember: (id: string, member: Partial<AdvisoryBoardMember>) => void;
-  deleteAdvisoryMember: (id: string) => void;
+  deleteAdvisoryMember: (id: string) => Promise<{ success: boolean; error?: string }> | void;
 }
 
 export const AdminAdvisoryBoard: React.FC<AdminAdvisoryBoardProps> = ({
@@ -45,6 +46,9 @@ export const AdminAdvisoryBoard: React.FC<AdminAdvisoryBoardProps> = ({
   });
   const [formError, setFormError] = useState<string | null>(null);
   const [successToast, setSuccessToast] = useState<string | null>(null);
+  const [memberToDelete, setMemberToDelete] = useState<{ id: string; name: string } | null>(null);
+  const [isDeletingMember, setIsDeletingMember] = useState(false);
+  const [deleteMemberError, setDeleteMemberError] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
     setSuccessToast(msg);
@@ -93,7 +97,7 @@ export const AdminAdvisoryBoard: React.FC<AdminAdvisoryBoardProps> = ({
     e.preventDefault();
     if (!editingMember) return;
     if (!editingMember.name.trim() || !editingMember.role.trim()) {
-      alert('Name and Advisory Role are required.');
+      setFormError('Name and Advisory Role are required.');
       return;
     }
     updateAdvisoryMember(editingMember.id, {
@@ -113,10 +117,8 @@ export const AdminAdvisoryBoard: React.FC<AdminAdvisoryBoardProps> = ({
   };
 
   const handleDelete = (id: string, name: string) => {
-    if (window.confirm(`Are you sure you want to remove "${name}" from the Advisory Board?`)) {
-      deleteAdvisoryMember(id);
-      showToast(`Removed "${name}" from Advisory Board.`);
-    }
+    setDeleteMemberError(null);
+    setMemberToDelete({ id, name });
   };
 
   const commonRoles = [
@@ -624,6 +626,38 @@ export const AdminAdvisoryBoard: React.FC<AdminAdvisoryBoardProps> = ({
           </div>
         </div>
       )}
+
+      <AdminConfirmModal
+        isOpen={Boolean(memberToDelete)}
+        title="Delete Advisory Board Member?"
+        itemName={memberToDelete?.name || ''}
+        itemType="Advisory Board Member"
+        description="This will remove the selected member from Firebase Firestore and hide them from the website."
+        recoveryNote="A backup snapshot will be saved in the Recovery Bin before deletion."
+        confirmLabel="Delete Member"
+        variant="danger"
+        isLoading={isDeletingMember}
+        errorMessage={deleteMemberError}
+        onCancel={() => {
+          if (!isDeletingMember) {
+            setMemberToDelete(null);
+            setDeleteMemberError(null);
+          }
+        }}
+        onConfirm={async () => {
+          if (!memberToDelete) return;
+          setIsDeletingMember(true);
+          setDeleteMemberError(null);
+          const res = await deleteAdvisoryMember(memberToDelete.id);
+          setIsDeletingMember(false);
+          if (!res || res.success) {
+            showToast(`Deleted "${memberToDelete.name}" (backup saved to Recovery Bin).`);
+            setMemberToDelete(null);
+          } else {
+            setDeleteMemberError(res.error || 'Failed to delete advisory board member.');
+          }
+        }}
+      />
     </div>
   );
 };

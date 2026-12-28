@@ -164,9 +164,13 @@ export async function uploadAndPersistPdfAsset(
   // 2. Status: Uploading PDF...
   onStatusChange?.('Uploading PDF...');
 
-  const sanitizedName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+  const uniqueId =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID().replace(/-/g, '').slice(0, 12)
+      : Math.random().toString(36).slice(2, 14);
   const timestamp = Date.now();
-  const storagePath = `journal_pdfs/${slotId}_${timestamp}_${sanitizedName}`;
+  const safeSlot = slotId.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const storagePath = `journal_pdfs/${safeSlot}_${timestamp}_${uniqueId}.pdf`;
   const sizeFormatted = (file.size / (1024 * 1024)).toFixed(2) + ' MB';
   const now = new Date().toISOString();
 

@@ -299,10 +299,15 @@ export async function uploadGuidelineAttachmentFile(
     throw new Error(validation.error || 'Invalid attachment file.');
   }
 
-  const sanitizedName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+  const uniqueId =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID().replace(/-/g, '').slice(0, 12)
+      : Math.random().toString(36).slice(2, 14);
+  const extMatch = file.name.match(/\.([a-zA-Z0-9]{1,8})$/);
+  const ext = extMatch ? extMatch[1].toLowerCase() : 'bin';
   const timestamp = Date.now();
-  const slotId = `guideline_${slug}_${timestamp}`;
-  const storagePath = `guideline_attachments/${slug}/${timestamp}_${sanitizedName}`;
+  const slotId = `guideline_${slug}_${timestamp}_${uniqueId}`;
+  const storagePath = `guideline_attachments/${slug}/${timestamp}_${uniqueId}.${ext}`;
   const mimeType = detectMimeType(file.name, file.type);
   const fileSize = formatBytes(file.size);
   const now = new Date().toISOString();

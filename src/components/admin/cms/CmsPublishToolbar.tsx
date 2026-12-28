@@ -13,6 +13,7 @@ import {
   Shield,
   LogIn
 } from 'lucide-react';
+import { AdminConfirmModal } from '../AdminConfirmModal';
 
 interface CmsPublishToolbarProps {
   onOpenRevisions: () => void;
@@ -46,6 +47,7 @@ export const CmsPublishToolbar: React.FC<CmsPublishToolbarProps> = ({
   );
 
   const [showPublishModal, setShowPublishModal] = useState(false);
+  const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
   const [publishSummary, setPublishSummary] = useState('');
   const [feedbackMsg, setFeedbackMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
 
@@ -74,11 +76,14 @@ export const CmsPublishToolbar: React.FC<CmsPublishToolbarProps> = ({
   };
 
   const handleDiscard = () => {
-    if (window.confirm('Discard all unsaved draft changes and revert to the currently published content?')) {
-      discardDraftChanges();
-      setFeedbackMsg({ text: 'Draft reverted to published state.', type: 'success' });
-      setTimeout(() => setFeedbackMsg(null), 4000);
-    }
+    setShowDiscardConfirm(true);
+  };
+
+  const handleConfirmDiscard = () => {
+    discardDraftChanges();
+    setShowDiscardConfirm(false);
+    setFeedbackMsg({ text: 'Draft reverted to published state.', type: 'success' });
+    setTimeout(() => setFeedbackMsg(null), 4000);
   };
 
   return (
@@ -313,6 +318,18 @@ export const CmsPublishToolbar: React.FC<CmsPublishToolbarProps> = ({
           </div>
         </div>
       )}
+
+      <AdminConfirmModal
+        isOpen={showDiscardConfirm}
+        title="Discard Unsaved Draft Changes"
+        itemName={sectionName}
+        itemType="CMS Working Draft"
+        message="All unpublished draft edits in the CMS will be discarded and reverted to the currently published live website content."
+        confirmLabel="Discard Draft Changes"
+        variant="warning"
+        onCancel={() => setShowDiscardConfirm(false)}
+        onConfirm={handleConfirmDiscard}
+      />
     </>
   );
 };

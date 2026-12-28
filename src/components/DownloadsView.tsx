@@ -47,7 +47,12 @@ export const DownloadsView: React.FC = () => {
       ) {
         return false;
       }
-      if (asset.status === 'inactive' || asset.status === 'archived' || asset.isPublished === false) {
+      if (
+        asset.status === 'inactive' ||
+        asset.status === 'archived' ||
+        asset.status === 'unpublished' ||
+        asset.isPublished === false
+      ) {
         return false;
       }
       const hasValidFile = Boolean(

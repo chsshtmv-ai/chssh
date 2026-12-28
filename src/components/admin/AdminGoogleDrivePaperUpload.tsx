@@ -25,6 +25,7 @@ import {
   Layers,
   ArrowRight
 } from 'lucide-react';
+import { AdminConfirmModal } from './AdminConfirmModal';
 
 interface AdminGoogleDrivePaperUploadProps {
   initialSelectedArticleId?: string;
@@ -79,6 +80,7 @@ export const AdminGoogleDrivePaperUpload: React.FC<AdminGoogleDrivePaperUploadPr
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
   const [copiedDoi, setCopiedDoi] = useState<boolean>(false);
+  const [driveLinkToRemove, setDriveLinkToRemove] = useState<Article | null>(null);
 
   const isCreatingNew = selectedArticleId === 'new';
   const targetArticle = isCreatingNew ? null : articles.find(a => a.id === selectedArticleId);
@@ -359,17 +361,7 @@ export const AdminGoogleDrivePaperUpload: React.FC<AdminGoogleDrivePaperUploadPr
   };
 
   const handleRemoveDriveLink = (art: Article) => {
-    if (window.confirm(`Remove Google Drive link for "${art.title}"?`)) {
-      updateArticle({
-        ...art,
-        driveUrl: undefined,
-        driveFileId: undefined,
-        driveResourceType: undefined
-      });
-      if (selectedArticleId === art.id) {
-        setDriveUrl('');
-      }
-    }
+    setDriveLinkToRemove(art);
   };
 
   const driveLinkedArticles = articles.filter(a => Boolean(a.driveUrl));
@@ -945,6 +937,31 @@ export const AdminGoogleDrivePaperUpload: React.FC<AdminGoogleDrivePaperUploadPr
           })}
         </div>
       </div>
+
+      <AdminConfirmModal
+        isOpen={Boolean(driveLinkToRemove)}
+        title="Remove Google Drive Link?"
+        itemName={driveLinkToRemove?.title || ''}
+        itemType="Google Drive Paper Link"
+        description="This removes the attached Google Drive link from this article record. The article metadata and DOI remain preserved."
+        confirmLabel="Remove Link"
+        variant="danger"
+        onCancel={() => setDriveLinkToRemove(null)}
+        onConfirm={() => {
+          if (!driveLinkToRemove) return;
+          updateArticle({
+            ...driveLinkToRemove,
+            driveUrl: undefined,
+            driveFileId: undefined,
+            driveResourceType: undefined
+          });
+          if (selectedArticleId === driveLinkToRemove.id) {
+            setDriveUrl('');
+          }
+          setSuccessMessage(`Removed Google Drive link for "${driveLinkToRemove.title}".`);
+          setDriveLinkToRemove(null);
+        }}
+      />
     </div>
   );
 };

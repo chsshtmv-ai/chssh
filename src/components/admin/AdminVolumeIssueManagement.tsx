@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { ArticleDoiBadge } from '../ArticleDoiBadge';
+import { AdminConfirmModal } from './AdminConfirmModal';
 
 export const AdminVolumeIssueManagement: React.FC = () => {
   const {
@@ -81,8 +82,20 @@ export const AdminVolumeIssueManagement: React.FC = () => {
   // Preview Issue State
   const [previewingIssue, setPreviewingIssue] = useState<JournalIssue | null>(null);
 
-  // Notification feedback
+  // Notification feedback & Confirmation Modal
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    title: string;
+    itemName: string;
+    itemType: string;
+    description: string;
+    recoveryNote?: string;
+    confirmLabel: string;
+    variant: 'danger' | 'warning';
+    onRun: () => Promise<void>;
+  } | null>(null);
+  const [isRunningConfirm, setIsRunningConfirm] = useState(false);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
 
   const showNotification = (msg: string) => {
     setActionSuccess(msg);
@@ -154,16 +167,27 @@ export const AdminVolumeIssueManagement: React.FC = () => {
     }
   };
 
-  const handleDeleteVolume = async (vol: JournalVolume) => {
+  const handleDeleteVolume = (vol: JournalVolume) => {
     const attachedIssues = issues.filter(i => i.volumeId === vol.id || i.volumeNumber === vol.volumeNumber);
     if (attachedIssues.length > 0) {
-      alert(`Cannot delete Volume ${vol.volumeNumber} because it contains ${attachedIssues.length} issue(s). Please remove or reassign the issues first.`);
+      showNotification(`Cannot delete Volume ${vol.volumeNumber} because it contains ${attachedIssues.length} issue(s). Remove or reassign issues first.`);
       return;
     }
-    if (window.confirm(`Are you sure you want to delete Volume ${vol.volumeNumber} (${vol.year})?`)) {
-      await deleteVolume(vol.id);
-      showNotification(`Volume ${vol.volumeNumber} deleted.`);
-    }
+    setConfirmError(null);
+    setPendingConfirm({
+      title: 'Delete Journal Volume?',
+      itemName: `Volume ${vol.volumeNumber} (${vol.year})${vol.title ? ` — ${vol.title}` : ''}`,
+      itemType: 'Journal Volume',
+      description: 'This will permanently delete this volume record from Firebase Firestore.',
+      recoveryNote: 'A backup snapshot will be saved in the Recovery Bin before deletion.',
+      confirmLabel: 'Delete Volume',
+      variant: 'danger',
+      onRun: async () => {
+        const ok = await deleteVolume(vol.id);
+        if (!ok) throw new Error('Failed to delete volume from Firestore.');
+        showNotification(`Volume ${vol.volumeNumber} deleted (backup saved in Recovery Bin).`);
+      }
+    });
   };
 
   // Open Create Issue Modal
@@ -265,39 +289,66 @@ export const AdminVolumeIssueManagement: React.FC = () => {
     }
   };
 
-  const handleDeleteIssue = async (iss: JournalIssue) => {
+  const handleDeleteIssue = (iss: JournalIssue) => {
     if (iss.isCurrent) {
-      alert('Cannot delete the issue currently designated as Current Issue. Please publish or designate another issue first.');
+      showNotification('Cannot delete the issue currently designated as Current Issue. Publish or designate another issue first.');
       return;
     }
-    if (window.confirm(`Are you sure you want to delete Volume ${iss.volumeNumber}, Issue ${iss.issueNumber}? Articles assigned to this issue will remain preserved.`)) {
-      await deleteIssue(iss.id);
-      showNotification(`Volume ${iss.volumeNumber}, Issue ${iss.issueNumber} deleted.`);
-    }
+    setConfirmError(null);
+    setPendingConfirm({
+      title: 'Delete Journal Issue?',
+      itemName: `Volume ${iss.volumeNumber}, Issue ${iss.issueNumber} (${iss.year})`,
+      itemType: 'Journal Issue',
+      description: 'This will remove the issue record from Firebase Firestore. Articles assigned to this issue will remain preserved.',
+      recoveryNote: 'A backup snapshot will be saved in the Recovery Bin before deletion.',
+      confirmLabel: 'Delete Issue',
+      variant: 'danger',
+      onRun: async () => {
+        const ok = await deleteIssue(iss.id);
+        if (!ok) throw new Error('Failed to delete issue from Firestore.');
+        showNotification(`Volume ${iss.volumeNumber}, Issue ${iss.issueNumber} deleted.`);
+      }
+    });
   };
 
   // Publish Issue Workflow (Module 4)
-  const handlePublishIssueWorkflow = async (iss: JournalIssue) => {
+  const handlePublishIssueWorkflow = (iss: JournalIssue) => {
     const currentActive = issues.find(i => i.isCurrent);
     const confirmMessage = currentActive && currentActive.id !== iss.id
-      ? `Publishing Volume ${iss.volumeNumber}, Issue ${iss.issueNumber} will immediately set it as the live Current Issue.\n\nThe previous current issue (Volume ${currentActive.volumeNumber}, Issue ${currentActive.issueNumber}) will be automatically moved to the Archive.\n\nAll articles, DOIs, and original PDFs will remain permanently preserved. Proceed?`
-      : `Publish Volume ${iss.volumeNumber}, Issue ${iss.issueNumber} and display it as the Current Issue?`;
+      ? `Publishing Volume ${iss.volumeNumber}, Issue ${iss.issueNumber} will immediately set it as the live Current Issue and automatically move Volume ${currentActive.volumeNumber}, Issue ${currentActive.issueNumber} to the Archive. All articles, DOIs, and PDFs remain permanently preserved.`
+      : `Publish Volume ${iss.volumeNumber}, Issue ${iss.issueNumber} and display it live as the Current Issue?`;
 
-    if (window.confirm(confirmMessage)) {
-      const res = await publishIssue(iss.id);
-      if (res.success) {
-        showNotification(`Volume ${iss.volumeNumber}, Issue ${iss.issueNumber} published! It is now the live Current Issue, and previous issues are securely archived.`);
-      } else {
-        alert(res.error || 'Failed to publish issue.');
+    setConfirmError(null);
+    setPendingConfirm({
+      title: 'Publish Issue Live?',
+      itemName: `Volume ${iss.volumeNumber}, Issue ${iss.issueNumber} (${iss.year})`,
+      itemType: 'Journal Issue',
+      description: confirmMessage,
+      confirmLabel: 'Publish as Current Issue',
+      variant: 'warning',
+      onRun: async () => {
+        const res = await publishIssue(iss.id);
+        if (!res.success) throw new Error(res.error || 'Failed to publish issue.');
+        showNotification(`Volume ${iss.volumeNumber}, Issue ${iss.issueNumber} published! It is now the live Current Issue.`);
       }
-    }
+    });
   };
 
-  const handleUnpublishIssue = async (iss: JournalIssue) => {
-    if (window.confirm(`Unpublish Volume ${iss.volumeNumber}, Issue ${iss.issueNumber}? It will be reverted to Draft status.`)) {
-      await unpublishIssue(iss.id);
-      showNotification(`Issue reverted to Draft.`);
-    }
+  const handleUnpublishIssue = (iss: JournalIssue) => {
+    setConfirmError(null);
+    setPendingConfirm({
+      title: 'Unpublish Journal Issue?',
+      itemName: `Volume ${iss.volumeNumber}, Issue ${iss.issueNumber} (${iss.year})`,
+      itemType: 'Journal Issue',
+      description: 'This will revert the issue to Draft status and hide it from public display without deleting any articles.',
+      confirmLabel: 'Unpublish Issue',
+      variant: 'warning',
+      onRun: async () => {
+        const ok = await unpublishIssue(iss.id);
+        if (!ok) throw new Error('Failed to unpublish issue.');
+        showNotification(`Volume ${iss.volumeNumber}, Issue ${iss.issueNumber} reverted to Draft.`);
+      }
+    });
   };
 
   // Reorder Articles
@@ -323,11 +374,21 @@ export const AdminVolumeIssueManagement: React.FC = () => {
     showNotification('Article added to issue table of contents.');
   };
 
-  const handleRemoveArticleFromIssue = async (issueId: string, articleId: string) => {
-    if (window.confirm('Remove this article from the issue table of contents? The article record will remain intact.')) {
-      await removeArticleFromIssue(issueId, articleId);
-      showNotification('Article removed from issue.');
-    }
+  const handleRemoveArticleFromIssue = (issueId: string, articleId: string) => {
+    const art = articles.find(a => a.id === articleId);
+    setConfirmError(null);
+    setPendingConfirm({
+      title: 'Remove Article from Issue?',
+      itemName: art?.title || articleId,
+      itemType: 'Issue Table of Contents Entry',
+      description: 'This removes the article from this issue table of contents. The manuscript record and DOI remain intact.',
+      confirmLabel: 'Remove from Issue',
+      variant: 'danger',
+      onRun: async () => {
+        await removeArticleFromIssue(issueId, articleId);
+        showNotification('Article removed from issue.');
+      }
+    });
   };
 
   // Candidates for adding to issue: published or accepted articles
@@ -1321,6 +1382,38 @@ export const AdminVolumeIssueManagement: React.FC = () => {
           </div>
         )}
       </AnimatePresence>
+
+      <AdminConfirmModal
+        isOpen={Boolean(pendingConfirm)}
+        title={pendingConfirm?.title || 'Confirm Action'}
+        itemName={pendingConfirm?.itemName || ''}
+        itemType={pendingConfirm?.itemType}
+        description={pendingConfirm?.description || ''}
+        recoveryNote={pendingConfirm?.recoveryNote}
+        confirmLabel={pendingConfirm?.confirmLabel || 'Confirm'}
+        variant={pendingConfirm?.variant || 'danger'}
+        isLoading={isRunningConfirm}
+        errorMessage={confirmError}
+        onCancel={() => {
+          if (!isRunningConfirm) {
+            setPendingConfirm(null);
+            setConfirmError(null);
+          }
+        }}
+        onConfirm={async () => {
+          if (!pendingConfirm) return;
+          setIsRunningConfirm(true);
+          setConfirmError(null);
+          try {
+            await pendingConfirm.onRun();
+            setPendingConfirm(null);
+          } catch (err: any) {
+            setConfirmError(err?.message || 'Operation failed.');
+          } finally {
+            setIsRunningConfirm(false);
+          }
+        }}
+      />
     </div>
   );
 };

@@ -22,6 +22,7 @@ import {
   MessageSquare
 } from 'lucide-react';
 import { ImageUploadField } from './ImageUploadField';
+import { AdminConfirmModal } from './AdminConfirmModal';
 import { getInitials, getAvatarColor } from '../../utils/imageUtils';
 
 interface AdminReviewersPanelProps {
@@ -29,7 +30,7 @@ interface AdminReviewersPanelProps {
   acceptReviewer: (id: string, adminNotes?: string) => void;
   rejectReviewer: (id: string, adminNotes?: string) => void;
   updateReviewer: (id: string, update: Partial<Reviewer>) => void;
-  deleteReviewer: (id: string) => void;
+  deleteReviewer: (id: string) => Promise<{ success: boolean; error?: string }> | void;
   addReviewer: (reviewer: Omit<Reviewer, 'id' | 'appliedDate'>) => void;
   onNavigateToPublicReviewers?: () => void;
 }
@@ -48,6 +49,9 @@ export const AdminReviewersPanel: React.FC<AdminReviewersPanelProps> = ({
   const [searchTerm, setSearchTerm] = useState('');
   const [editingReviewer, setEditingReviewer] = useState<Reviewer | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
+  const [reviewerToDelete, setReviewerToDelete] = useState<Reviewer | null>(null);
+  const [isDeletingReviewer, setIsDeletingReviewer] = useState(false);
+  const [deleteReviewerError, setDeleteReviewerError] = useState<string | null>(null);
 
   const [actionModal, setActionModal] = useState<{
     isOpen: boolean;
@@ -500,9 +504,8 @@ export const AdminReviewersPanel: React.FC<AdminReviewersPanelProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      if (window.confirm(`Are you sure you want to permanently delete reviewer "${rev.name}"?`)) {
-                        deleteReviewer(rev.id);
-                      }
+                      setDeleteReviewerError(null);
+                      setReviewerToDelete(rev);
                     }}
                     className="p-1.5 text-slate-400 hover:text-red-600 dark:hover:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-md transition cursor-pointer"
                     title="Delete permanently"
@@ -954,6 +957,37 @@ export const AdminReviewersPanel: React.FC<AdminReviewersPanelProps> = ({
           </div>
         </div>
       )}
+
+      <AdminConfirmModal
+        isOpen={Boolean(reviewerToDelete)}
+        title="Delete Peer Reviewer?"
+        itemName={reviewerToDelete ? `${reviewerToDelete.title ? `${reviewerToDelete.title} ` : ''}${reviewerToDelete.name}` : ''}
+        itemType="Peer Reviewer"
+        description="This will permanently delete this peer reviewer record from Firebase Firestore and remove them from the public Reviewers directory."
+        recoveryNote="A backup snapshot will be saved in the Recovery Bin before deletion."
+        confirmLabel="Delete Reviewer"
+        variant="danger"
+        isLoading={isDeletingReviewer}
+        errorMessage={deleteReviewerError}
+        onCancel={() => {
+          if (!isDeletingReviewer) {
+            setReviewerToDelete(null);
+            setDeleteReviewerError(null);
+          }
+        }}
+        onConfirm={async () => {
+          if (!reviewerToDelete) return;
+          setIsDeletingReviewer(true);
+          setDeleteReviewerError(null);
+          const res = await deleteReviewer(reviewerToDelete.id);
+          setIsDeletingReviewer(false);
+          if (!res || res.success) {
+            setReviewerToDelete(null);
+          } else {
+            setDeleteReviewerError(res.error || 'Failed to delete reviewer.');
+          }
+        }}
+      />
     </div>
   );
 };

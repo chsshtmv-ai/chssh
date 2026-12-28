@@ -79,6 +79,8 @@ export interface Article {
   publishedStoragePath?: string;
   publishedDownloadURL?: string;
   publishedMimeType?: string;
+  chunkPrefix?: string;
+  totalParts?: number;
   // Reviewer assignment & editorial tracking
   assignedReviewerId?: string;
   assignedReviewerName?: string;
@@ -241,7 +243,7 @@ export interface JournalUploadedAsset {
   totalParts?: number;  // Number of parts stored for large files
   chunkPrefix?: string; // Chunk document prefix in database
   storageType?: 'firebase_storage' | 'firestore_cloud' | 'local';
-  status?: 'active' | 'archived' | 'inactive';
+  status?: 'active' | 'archived' | 'inactive' | 'unpublished';
   order?: number;
   isPublished?: boolean;
   uploadedAt: string;
@@ -837,5 +839,53 @@ export interface PublisherConsentImageRecord {
   publishedAt?: string;
   updatedBy?: string;
 }
+
+export type AdminActivityOperation =
+  | 'Added'
+  | 'Edited'
+  | 'Replaced'
+  | 'Published'
+  | 'Unpublished'
+  | 'Deleted'
+  | 'Restored';
+
+export interface AdminActivityLogEntry {
+  id: string;
+  adminEmail: string;
+  timestamp: string;
+  contentType: string;
+  recordId: string;
+  contentTitle: string;
+  operation: AdminActivityOperation;
+  status: 'success' | 'failure';
+  details?: string;
+  errorMessage?: string;
+}
+
+export type CmsTrashContentType =
+  | 'publisher_consent'
+  | 'journal_asset'
+  | 'guideline'
+  | 'article'
+  | 'editorial_member'
+  | 'advisory_member'
+  | 'reviewer'
+  | 'volume'
+  | 'issue';
+
+export interface CmsTrashItem {
+  id: string;
+  contentType: CmsTrashContentType;
+  originalId: string;
+  sourceCollection?: string;
+  title: string;
+  subtitle?: string;
+  deletedAt: string;
+  deletedBy: string;
+  storagePath?: string;
+  snapshotJson: string;
+  canRestore: boolean;
+}
+
 
 

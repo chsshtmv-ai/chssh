@@ -18,6 +18,7 @@ import {
   sanitizeSafeHref
 } from '../../utils/guidelineUtils';
 import { GuidelineContentRenderer } from '../GuidelineContentRenderer';
+import { AdminConfirmModal } from './AdminConfirmModal';
 import {
   BookOpen,
   Send,
@@ -67,6 +68,7 @@ export const AdminGuidelinesManagement: React.FC = () => {
     saveGuidelineDraft,
     publishGuideline,
     unpublishGuideline,
+    deleteGuideline,
     uploadGuidelineAttachment
   } = useJournal();
 
@@ -79,6 +81,9 @@ export const AdminGuidelinesManagement: React.FC = () => {
   const [isSavingDraft, setIsSavingDraft] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
   const [isUnpublishing, setIsUnpublishing] = useState(false);
+  const [isDeletingGuideline, setIsDeletingGuideline] = useState(false);
+  const [showDeleteGuidelineModal, setShowDeleteGuidelineModal] = useState(false);
+  const [deleteGuidelineError, setDeleteGuidelineError] = useState<string | null>(null);
   const [isUploadingFile, setIsUploadingFile] = useState(false);
   const [replacingAttachmentId, setReplacingAttachmentId] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null);
@@ -435,6 +440,24 @@ export const AdminGuidelinesManagement: React.FC = () => {
     }
   };
 
+  const handleConfirmDeleteGuideline = async () => {
+    setIsDeletingGuideline(true);
+    setDeleteGuidelineError(null);
+    const res = await deleteGuideline(activeSlug);
+    setIsDeletingGuideline(false);
+    if (res.success) {
+      setShowDeleteGuidelineModal(false);
+      setWorkingDoc(createEmptyGuidelineDocument(activeSlug));
+      setHasLocalEdits(false);
+      setStatusMessage({
+        type: 'success',
+        text: `Deleted "${workingDoc.title}" from Firebase and saved a backup in the Recovery Bin.`
+      });
+    } else {
+      setDeleteGuidelineError(res.error || 'Failed to delete guideline.');
+    }
+  };
+
   const liveDoc = adminGuidelines[activeSlug] || publishedGuidelines[activeSlug];
   const liveStatus = liveDoc?.status || (guidelineDrafts[activeSlug] ? 'draft' : 'not_configured');
   const meta = GUIDELINE_META[activeSlug];
@@ -595,6 +618,21 @@ export const AdminGuidelinesManagement: React.FC = () => {
             </button>
           )}
 
+          {liveStatus !== 'not_configured' && (
+            <button
+              type="button"
+              onClick={() => {
+                setDeleteGuidelineError(null);
+                setShowDeleteGuidelineModal(true);
+              }}
+              disabled={isDeletingGuideline || isPublishing}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50/70 dark:bg-red-950/30 hover:bg-red-100 dark:hover:bg-red-900/50 text-red-700 dark:text-red-300 text-xs font-semibold transition cursor-pointer disabled:opacity-60"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Delete</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={handlePublish}
@@ -610,6 +648,26 @@ export const AdminGuidelinesManagement: React.FC = () => {
           </button>
         </div>
       </div>
+
+      <AdminConfirmModal
+        isOpen={showDeleteGuidelineModal}
+        title="Delete Saved Guideline?"
+        itemName={workingDoc.title || meta.defaultTitle}
+        itemType={meta.tabLabel}
+        description="This will remove the saved guideline document and its private draft from Firebase Firestore and remove unreferenced uploaded attachment files."
+        recoveryNote="A full backup snapshot of this guideline will be saved in the Recovery Bin so you can restore it anytime."
+        confirmLabel="Delete Guideline"
+        variant="danger"
+        isLoading={isDeletingGuideline}
+        errorMessage={deleteGuidelineError}
+        onCancel={() => {
+          if (!isDeletingGuideline) {
+            setShowDeleteGuidelineModal(false);
+            setDeleteGuidelineError(null);
+          }
+        }}
+        onConfirm={handleConfirmDeleteGuideline}
+      />
 
       {/* Inline Status Notification */}
       {statusMessage && (

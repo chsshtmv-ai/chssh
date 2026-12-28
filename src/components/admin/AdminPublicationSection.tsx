@@ -38,6 +38,7 @@ import {
   ArrowRight,
   Sparkles
 } from 'lucide-react';
+import { AdminConfirmModal } from './AdminConfirmModal';
 
 interface AdminPublicationSectionProps {
   initialSelectedArticleId?: string;
@@ -101,6 +102,9 @@ export const AdminPublicationSection: React.FC<AdminPublicationSectionProps> = (
   const [copiedDoi, setCopiedDoi] = useState<boolean>(false);
   const [certSaveSuccess, setCertSaveSuccess] = useState<string | null>(null);
   const [viewLoadingId, setViewLoadingId] = useState<string | null>(null);
+  const [articlePdfToRemove, setArticlePdfToRemove] = useState<Article | null>(null);
+  const [isRemovingPdf, setIsRemovingPdf] = useState(false);
+  const [removePdfError, setRemovePdfError] = useState<string | null>(null);
 
   const isCreatingNew = selectedArticleId === 'new';
   const targetArticle = isCreatingNew ? null : articles.find(a => a.id === selectedArticleId);
@@ -474,21 +478,26 @@ export const AdminPublicationSection: React.FC<AdminPublicationSectionProps> = (
       setViewLoadingId(article.id);
       const url = await viewPublishedPaper(article);
       if (url) {
-        window.open(url, '_blank', 'noopener,noreferrer');
+        const a = document.createElement('a');
+        a.href = url;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
       } else {
-        alert(`Could not resolve view URL for "${article.title}". Please ensure the PDF was uploaded.`);
+        setErrorMsg(`Could not resolve view URL for "${article.title}". Please ensure the PDF was uploaded.`);
       }
     } catch (err: any) {
-      alert(`Error opening PDF viewer: ${err.message}`);
+      setErrorMsg(`Error opening PDF viewer: ${err.message}`);
     } finally {
       setViewLoadingId(null);
     }
   };
 
   const handleRemove = (art: Article) => {
-    if (window.confirm(`Remove published paper PDF for "${art.title}"? Public downloads will be locked on the website until a replacement file is uploaded.`)) {
-      removePublishedPaper(art.id);
-    }
+    setRemovePdfError(null);
+    setArticlePdfToRemove(art);
   };
 
   const publicationArticles = articles.filter(
@@ -1214,6 +1223,37 @@ export const AdminPublicationSection: React.FC<AdminPublicationSectionProps> = (
           })}
         </div>
       </div>
+
+      <AdminConfirmModal
+        isOpen={Boolean(articlePdfToRemove)}
+        title="Remove Published Paper PDF?"
+        itemName={articlePdfToRemove ? `${articlePdfToRemove.title} (${articlePdfToRemove.publishedFileName || 'PDF'})` : ''}
+        itemType="Published Paper File"
+        description="This will remove the published PDF file from Firebase Storage and Firestore for this article. The article metadata and DOI remain intact, and you can upload a replacement PDF anytime."
+        confirmLabel="Remove PDF"
+        variant="danger"
+        isLoading={isRemovingPdf}
+        errorMessage={removePdfError}
+        onCancel={() => {
+          if (!isRemovingPdf) {
+            setArticlePdfToRemove(null);
+            setRemovePdfError(null);
+          }
+        }}
+        onConfirm={async () => {
+          if (!articlePdfToRemove) return;
+          setIsRemovingPdf(true);
+          setRemovePdfError(null);
+          const res = await removePublishedPaper(articlePdfToRemove.id);
+          setIsRemovingPdf(false);
+          if (res.success) {
+            setUploadSuccess(`Removed published PDF for "${articlePdfToRemove.title}".`);
+            setArticlePdfToRemove(null);
+          } else {
+            setRemovePdfError(res.error || 'Failed to remove published PDF.');
+          }
+        }}
+      />
     </div>
   );
 };

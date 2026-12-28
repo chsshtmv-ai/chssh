@@ -4,6 +4,7 @@ import { Article, Author, Discipline, SubjectTrack } from '../../types';
 import { parseGoogleDriveUrl, validateGoogleDriveLink } from '../../utils/googleDriveUtils';
 import { generateAcademicDoi } from '../../utils/doiUtils';
 import { GoogleDrivePreviewModal } from '../GoogleDrivePreviewModal';
+import { AdminConfirmModal } from './AdminConfirmModal';
 import {
   FileText,
   Link as LinkIcon,
@@ -71,8 +72,11 @@ export const AdminGoogleDriveRegistrar: React.FC = () => {
   const [coverImage, setCoverImage] = useState('');
   const [status, setStatus] = useState<'published' | 'draft'>('published');
 
-  // Editing state
+  // Editing & Delete Confirm state
   const [editingArticleId, setEditingArticleId] = useState<string | null>(null);
+  const [articleToDelete, setArticleToDelete] = useState<Article | null>(null);
+  const [isDeletingArticle, setIsDeletingArticle] = useState(false);
+  const [deleteArticleError, setDeleteArticleError] = useState<string | null>(null);
 
   // Downloads registration form state
   const [assetId, setAssetId] = useState('author_template');
@@ -1203,9 +1207,8 @@ function registerDocumentRecord(docId, data) {
                       <button
                         type="button"
                         onClick={() => {
-                          if (window.confirm(`Delete paper "${art.title}" from Firestore?`)) {
-                            deleteArticle(art.id);
-                          }
+                          setDeleteArticleError(null);
+                          setArticleToDelete(art);
                         }}
                         className="p-1.5 rounded-lg text-red-500 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/40 border border-red-200 dark:border-red-900/40 cursor-pointer"
                         title="Delete paper record"
@@ -1435,6 +1438,37 @@ function registerDocumentRecord(docId, data) {
         volumeInfo={previewItem.volumeInfo}
         doi={previewItem.doi}
         fileName={previewItem.fileName}
+      />
+
+      <AdminConfirmModal
+        isOpen={Boolean(articleToDelete)}
+        title="Delete Registered Paper?"
+        itemName={articleToDelete?.title || ''}
+        itemType="Published / Registered Paper"
+        description="This will permanently delete this paper record from Firebase Firestore and remove it from public issue listings."
+        recoveryNote="A backup snapshot will be saved in the Recovery Bin before deletion."
+        confirmLabel="Delete Paper"
+        variant="danger"
+        isLoading={isDeletingArticle}
+        errorMessage={deleteArticleError}
+        onCancel={() => {
+          if (!isDeletingArticle) {
+            setArticleToDelete(null);
+            setDeleteArticleError(null);
+          }
+        }}
+        onConfirm={async () => {
+          if (!articleToDelete) return;
+          setIsDeletingArticle(true);
+          setDeleteArticleError(null);
+          const res = await deleteArticle(articleToDelete.id);
+          setIsDeletingArticle(false);
+          if (res.success) {
+            setArticleToDelete(null);
+          } else {
+            setDeleteArticleError(res.error || 'Failed to delete paper.');
+          }
+        }}
       />
     </div>
   );
